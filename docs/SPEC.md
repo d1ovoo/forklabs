@@ -184,6 +184,10 @@ Reference screenshots are in `docs/design-refs/`. They show a **shared style**, 
 - **Lots of empty space.** Few elements per screen, centred hero layouts.
 - **Optional light theme** later, in the softer and more playful style of the language-app reference (pastel gradient background, floating 3D tiles). Not in the MVP.
 
+### Brand
+- **Mark:** three faceted blades around a hollow hub, each blade's tip split in two (abstract, rotational, the fork in every blade). Monochrome: off-white `#EDEDED` on dark, near-black on light. Assets in `docs/brand/`.
+- **Wordmark:** lowercase `forklabs` in **Martian Mono** 500, tracking −5%. Martian Mono is for the wordmark only; UI text stays Geist / Geist Mono.
+
 ### Typography
 - Large, tight, bold sans for headlines (Geist or Inter, 600–700, letter-spacing −2%). Short, punchy two-line headlines ("Find projects worth your time.").
 - **Small uppercase monospace labels** (Geist Mono / JetBrains Mono, 11–12 px, letter-spacing +8%) for section kickers, card titles, metadata and buttons like `TRY IT →`. This is the "dev tool" signature of the references.

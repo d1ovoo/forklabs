@@ -4,7 +4,7 @@ import { SignInButton } from "@/components/sign-in-button";
 import { IsoScene, HERO_SCENE } from "@/components/iso-scene";
 import { CardActions, RepoCard } from "@/components/repo-card";
 import { ContributeArt, EarlyArt, HealthArt, UseArt } from "@/components/feature-art";
-import { ForkMark } from "@/components/logo";
+import { Wordmark } from "@/components/logo";
 
 const FEATURES = [
   {
@@ -150,9 +150,7 @@ export default function Home() {
 
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-6 text-sm text-muted sm:px-8">
-          <span className="flex items-center gap-2">
-            <ForkMark className="h-4 w-4" /> forklabs
-          </span>
+          <Wordmark size="sm" />
           <span>Built on public GitHub data.</span>
           <Link href="/login" className="hover:text-fg">
             Sign in
