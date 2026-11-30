@@ -1,0 +1,18 @@
+{
+  "name": "@forkable/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared types and the single home of every scoring formula (docs/SPEC.md §6).",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./scoring": "./scoring.ts",
+    "./types": "./types.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "typescript": "^5"
+  }
+}

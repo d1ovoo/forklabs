@@ -1,0 +1,17 @@
+{
+  "name": "forkable",
+  "private": true,
+  "description": "Find GitHub projects worth using, and projects you could actually contribute to.",
+  "packageManager": "pnpm@12.15.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "nightly": "pnpm --filter pipeline start"
+  }
+}

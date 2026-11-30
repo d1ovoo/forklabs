@@ -1,0 +1,202 @@
+# forkable: design spec
+
+## 1. Problem and goal
+GitHub's feed ranks mostly by popularity and social signals (what people you follow starred, what's trending). That's bad for two jobs:
+1. **Use:** finding tools or projects *I* would actually use.
+2. **Contribute:** finding projects where *I* could realistically get a PR merged, in a language I can write myself.
+
+Most existing discovery tools only try job 1. forkable does both, and job 2 is what sets it apart.
+
+Each recommendation is a card that shows **why** it was picked, e.g. "matches your interest in CLI tools · Python · maintainer replies in ~2 days · 3 approachable issues".
+
+## 2. User modes
+Chosen during onboarding and switchable at any time:
+- **Use:** recommends repos.
+- **Contribute:** recommends repos *together with* specific issues.
+- **Both:** a mixed feed, with each card labelled.
+
+## 3. Onboarding (target: under 60 seconds, every step skippable except sign-in)
+
+### Step 0: Sign in with GitHub
+- Supabase Auth, GitHub provider, minimal scopes (public data only).
+- **Gotcha:** Supabase does not keep the GitHub `provider_token` after sign-in. Read everything needed (public repos, languages, starred repos) **right after sign-in** in a server action, store the derived profile, and throw the token away. Don't depend on it later.
+
+### Step 1: Interests (what you like)
+Three inputs, combined into one **interest vector**:
+1. **Topic chips** (multi-select): dev tools, CLI, web frameworks, ML/AI, data, games, graphics/creative coding, self-hosting, security, education, finance, music/audio, mobile, systems/OS, databases, productivity, science. Each chip has a hand-written description that gets embedded, so it lives in the same space as READMEs.
+2. **Swipe round:** about 10 real repos from the candidate pool, sampled from the chosen topics and kept diverse (MMR, see §6.5). Yes/no on each. This is the most valuable signal, because it catches tastes people wouldn't think to type.
+3. **Free text (optional):** "Describe what you're into". This gets embedded at query time by a Supabase Edge Function using gte-small.
+
+Starred repos (if the user has any) are an extra signal with a lower weight.
+
+Interest vector:
+`v_interest = normalize( w_chip·mean(chips) + w_swipe·(mean(yes) − 0.5·mean(no)) + w_text·text + w_star·mean(starred) )`
+Start with `w_swipe=0.45, w_chip=0.2, w_text=0.25, w_star=0.1`. Rescale over whichever inputs the user actually gave.
+
+### Step 2: Skills (what you can write yourself)
+Many people ship code that an AI wrote, so **repo languages ≠ skills.** Keep two separate things:
+- `detected_stack`: languages and major dependencies found in the user's repos (weighted by bytes and how recent). Used in **Use** mode.
+- `confirmed_skills`: what the user can code themselves. Used in **Contribute** mode.
+
+UI:
+- Detected languages appear as chips that are **already selected**, with one big **"Looks right"** button. Users who don't want to edit click once and move on. In that case `confirmed_skills = detected_stack`.
+- Users who want to edit can tap a chip to remove it, or add skills that aren't detected.
+- Optional **"Want to learn"** row. These produce *stretch* recommendations (labelled as such).
+- **No** attempt to detect AI-written code.
+
+#### Skill level (required, but fast)
+The level matters: it decides which issues someone can actually finish. After the chips are confirmed, show **one row per confirmed skill** (at most 6, ordered by detected usage) with three big segmented buttons. **No default is selected.** The user has to tap one per row before "Continue" is enabled, so the "Looks right" path is still about 4–6 taps.
+
+Each level is described as *what you can do*, not as a self-rating, so people answer honestly:
+| Level | Label | Shown text |
+|---|---|---|
+| 1 | **Learning** | "I can fix a small bug if I follow the existing code." |
+| 2 | **Comfortable** | "I can add a small feature on my own." |
+| 3 | **Strong** | "I can design or refactor whole parts of a project." |
+
+Mapping to issues: the max `codebase_knowledge_needed` shown is 2 for Learning, 3 for Comfortable, 5 for Strong. A "want to learn" skill counts as Learning.
+The level is a starting point. Feedback adjusts it later (§6.6). If someone keeps saving issues above their level, show a one-line prompt: "Bump Python to Comfortable?". **Never change the level silently.**
+Levels can be edited any time in Settings.
+
+### Step 3: Mode
+Use / Contribute / Both.
+
+## 4. Data sources
+- **GitHub REST/GraphQL API** with a personal access token stored as a GitHub Actions secret (5,000 req/h). Used for READMEs, issue bodies and comments, repo metadata, and only for repos in the candidate pool.
+- **GH Archive** (hourly JSON.gz files of every public GitHub event): downloaded and streamed by the nightly Action. Events used: `WatchEvent`, `ForkEvent`, `PullRequestEvent`, `PullRequestReviewEvent`, `IssuesEvent`, `IssueCommentEvent`, `PushEvent`, `CreateEvent`. Aggregate per repo. **Never store raw events.**
+
+## 5. Nightly pipeline (GitHub Actions, Node 22 + TypeScript)
+Runs daily. Steps:
+1. **Ingest** yesterday's 24 GH Archive hours with streaming parsing. Update rolling per-repo aggregates (7/30/90-day windows).
+2. **Build the candidate pool** (cap ~30k repos; see §8). A repo gets in if *either*:
+   - **Popular:** star velocity above a threshold, *or*
+   - **Small and alive** (this is how early projects and new startups get in): pushes on ≥ 3 distinct days in the last 30 days, ≥ 5 stars, has a README, and isn't a fork, mirror, homework, dotfiles or awesome-list (filter by name/topic patterns plus an LLM check for unclear cases).
+   Drop repos that fall out. Keep the user-facing tables small.
+3. **Enrich** new or changed repos: fetch README → clean it (strip badges, HTML, code blocks beyond the first few) → embed with gte-small → store.
+4. **Health metrics** (§6.3).
+5. **Issue scoring** with the LLM (§6.4), only for open issues in repos that are in at least one active user's top ~200 candidates in Contribute mode. Skip anything already scored where `updated_at` hasn't changed.
+6. **Precompute feeds** per active user (top ~100 per mode) into `feed_cache`, so page loads are just SELECTs.
+
+This keeps the Supabase project active, which also stops the free tier from pausing it for inactivity.
+
+## 6. Scoring
+
+### 6.1 Interest match
+`interest = cosine(v_interest, repo.embedding)`, rescaled to 0–1.
+
+### 6.2 Skill match (Contribute mode)
+`skill = Σ_lang share(lang in repo) · s(lang)`, where `s = 1` if in confirmed_skills, `0.5` if in want_to_learn (card gets a **Stretch** label), otherwise `0`.
+A repo that matches interests strongly but has `skill < 0.3` is still shown occasionally as a stretch card, never hidden completely.
+
+### 6.3 Project health and newcomer-friendliness
+**Rule: missing evidence is not negative evidence.** A young project with no outside contributors yet scores *unknown*, not *bad*.
+
+Signals (all from GH Archive aggregates plus a few API calls):
+- `activity`: push days and merged PRs in the last 30 days.
+- `maintainer_response`: median time from an *outside* user's issue or PR to the first comment from someone with write access.
+- `outside_pr_review_rate`: share of outside PRs that got a review or comment (merged *or* closed with feedback counts as engaged; ignored PRs count against).
+- `outside_pr_merge_rate`.
+- `approachability`: codebase size (smaller is easier) and how complete the README is.
+- `tone`: an LLM looks at the last ~5 maintainer replies to outside users (friendly / neutral / dismissive). Done during the issue-scoring pass, no extra calls.
+- Small **bonus only**: has CONTRIBUTING.md, has good-first-issue / help-wanted labels. **Never a penalty when missing.**
+
+Shrink toward a prior so that small samples don't produce extreme scores:
+`metric_shrunk = (k·prior + n·observed) / (k + n)` with `prior = 0.5`, `k = 5`, where `n` = number of outside interactions.
+
+**Early project** = repo is younger than 120 days *or* has < 5 outside interactions. These get an **"Early project"** badge, and their health score uses only `activity`, `maintainer_response` on whatever exists, `tone` and `approachability`. Contributor stats are ignored. Some users will specifically prefer these: in a small project a contribution is more visible and gets reviewed faster.
+
+### 6.4 Issue scoring (LLM, Contribute mode)
+**Don't depend on labels.** Many good issues in young repos have none. For each candidate issue, the LLM returns JSON:
+```json
+{"scope": 1-5, "clarity": 1-5, "codebase_knowledge_needed": 1-5,
+ "skills": ["python", "react", ...], "summary": "one line", "is_actionable": true}
+```
+- Put **5–10 issues in one call** (title + first ~800 chars of body + label names + comment count). Validate the JSON, retry once, and skip on failure.
+- Skip issues that are assigned, have an open linked PR, are older than 1 year with no activity, or are discussions/questions (`is_actionable=false`).
+- `issue_score = mean(scope_small, clarity, 6 − codebase_knowledge_needed) / 5`.
+- **Level filter:** for each issue, take the user's level for the issue's main skill (§3, Step 2). Hide issues above that level's max `codebase_knowledge_needed`. Rank issues **at** the level slightly above easier ones, so Strong users don't get only trivial fixes.
+
+### 6.5 Final ranking
+- **Use mode:** `score = 0.6·interest + 0.25·quality + 0.15·freshness`, where `quality` = normalized log star velocity plus README completeness.
+- **Contribute mode:** `score = interest^0.7 · max(skill, stretch_floor) · health · best_issue_score`.
+- Exclude repos already seen, dismissed, or owned by the user. Diversify the top 20 with **MMR** (λ = 0.7) so the feed isn't 20 near-identical repos.
+- Show **20 cards a day**, each with a one-line reason built from the strongest factors.
+
+### 6.6 Feedback
+Buttons: **Save**, **Not interested**, **Contributed / opened PR** (strong positive), and an optional "why not" (topic / language / too hard / inactive).
+Update the interest vector (Rocchio): `v ← normalize(v + 0.1·saved − 0.05·dismissed)`. The "why not" reasons adjust topic and skill weights directly. If "too hard" comes up ≥ 3 times for one skill, or ≥ 3 saves are above that skill's level, suggest a level change (never apply it automatically).
+
+## 7. Data model (Supabase, pgvector, RLS on everything)
+- `profiles` (id = auth uid, github_login, mode, created_at)
+- `user_interests` (user_id, chips[], free_text, interest_vec vector(384), updated_at)
+- `user_skills` (user_id, detected_stack jsonb, confirmed boolean)
+- `user_skill_levels` (user_id, skill text, level smallint 1–3, kind 'confirmed' | 'learning', updated_at). Primary key (user_id, skill).
+- `repos` (id, full_name, description, primary_lang, langs jsonb, stars, star_velocity_30d, created_at, pushed_at, is_early boolean, embedding vector(384), readme_hash, topics text[])
+- `repo_health` (repo_id, activity, maintainer_response_h, outside_review_rate, outside_merge_rate, approachability, tone, n_outside, health_score, computed_at)
+- `issues` (id, repo_id, number, title, url, updated_at, scope, clarity, knowledge_needed, skills text[], summary, issue_score, scored_at)
+- `feedback` (user_id, repo_id, issue_id nullable, action, reason, created_at)
+- `feed_cache` (user_id, mode, items jsonb, generated_at)
+- Indexes: HNSW on `repos.embedding`; btree on everything that gets filtered.
+
+## 8. Free-tier budget
+| Resource | Limit (check current values) | Plan |
+|---|---|---|
+| Supabase DB | 500 MB | ~30k repos × (1.5 KB vector + ~1 KB metadata) ≈ 75 MB; issues capped at ~50k rows; no raw events. Raise the pool cap only after measuring. |
+| Supabase inactivity pause | Free projects pause after ~1 week idle | The nightly pipeline writes daily, which keeps it active. |
+| Vercel Hobby | Short functions, cron at most once a day | No heavy work in the web app. The Vercel cron is not used (Actions handles scheduling). |
+| GitHub Actions | Free for public repos; 6 h per job | Nightly job should finish in under 1 h. |
+| GitHub API | 5,000 req/h per PAT | Only fetch new or changed data, use conditional requests (ETag). |
+| Groq (Qwen) | ~1,000 req/day, ~200K tokens/day, ~8K tokens/min | Tokens per day is the real limit: ~100 batched calls ≈ 1,000 issues/day. Cache forever until the issue changes. Throttle to stay under TPM. |
+| Gemini Flash-Lite (fallback) | ~500 req/day free | Only used when Groq returns 429 or errors. |
+
+## 9. Build order (MVP first)
+1. Repo skeleton (`web/`, `supabase/`, `pipeline/`), Supabase project, GitHub sign-in working, deployed to Vercel.
+2. Pipeline v0: ingest one day of GH Archive → candidate pool → READMEs → embeddings. Run manually.
+3. Onboarding: chips + swipe + free text → interest vector. Skills screen.
+4. Use-mode feed (interest + quality + MMR), cards with reasons, Save / Not interested.
+5. Health metrics + Early project badge.
+6. LLM issue scoring + Contribute-mode feed.
+7. Feedback learning (Rocchio, difficulty tracking), precomputed `feed_cache`, nightly schedule.
+8. Polish: empty states, re-run onboarding, settings to edit skills and interests.
+
+**Not in MVP:** email digests, social features, private repos, an in-app issue client, mobile app.
+
+## 10. Open questions (ask me before deciding)
+- ~~Final project name~~ Decided: **forkable**. Domain still open.
+- Whether non-logged-in visitors get a generic demo feed.
+- Topic chip list (above is a first draft).
+
+## 11. UI and visual direction
+Reference screenshots are in `docs/design-refs/`. They show a **shared style**, not a single page to copy. Take the patterns below, mix them, and make something of our own.
+
+### Overall look
+- **Dark by default.** Near-black background (#0B0B0C–#141416), surfaces one step lighter (#18181B), text off-white (#EDEDED), secondary text grey (#8A8A8F).
+- **One accent colour** used sparingly, for glows, active states and the "why this repo" highlight. **Decided: terminal green (#3DDC97).** (Electric cyan #5EE6FF was the alternative.) Purple/blue gradient glows are fine for hero art only.
+- **Lots of empty space.** Few elements per screen, centred hero layouts.
+- **Optional light theme** later, in the softer and more playful style of the language-app reference (pastel gradient background, floating 3D tiles). Not in the MVP.
+
+### Typography
+- Large, tight, bold sans for headlines (Geist or Inter, 600–700, letter-spacing −2%). Short, punchy two-line headlines ("Find projects worth your time.").
+- **Small uppercase monospace labels** (Geist Mono / JetBrains Mono, 11–12 px, letter-spacing +8%) for section kickers, card titles, metadata and buttons like `TRY IT →`. This is the "dev tool" signature of the references.
+- Body text 14–16 px, grey, short lines.
+
+### Components
+- **Nav:** minimal, centred links, logo on the left, one pill button on the right ("Sign in with GitHub").
+- **Buttons:** pill-shaped. Primary is white with black text; secondary is outlined with a 1 px border. Monospace ghost buttons with a thin border for small actions.
+- **Grid sections:** feature cards separated by **1 px hairline borders** (not shadows) inside one big outlined frame, each with a small abstract line or grid illustration in the accent colour. Use this on the landing page to explain Use vs Contribute, health scores, early projects.
+- **Repo cards (main feed):** dark surface, hairline border, small **clipped corner** detail, monospace uppercase repo name, one-line description, a "why" line in the accent colour, metadata chips (language · last active · maintainer response). The **Early project** and **Stretch** badges are small mono pills. Save / Not interested as icon buttons. Feed is a grid of 2–3 columns on desktop, 1 on mobile.
+- **Issue rows (Contribute mode):** inside the repo card, a compact list styled like a terminal or code block (monospace, line-separated), showing difficulty as 1–5 small squares.
+- **Auth / onboarding:** **split screen.** Left: a compact dark form card. Right: a big headline plus an illustration. Onboarding steps live in the left card with a mono step counter (`02 / 04`).
+- **Swipe step:** cards stacked in the centre, keyboard shortcuts (← / →) shown as small mono keycaps.
+- **Skill level step:** each skill is a row with a 3-way segmented control (Learning / Comfortable / Strong), with the "what you can do" text under the selected option.
+
+### Hero and illustrations
+- **Landing hero:** headline + one CTA, with a **3D-looking cluster of floating abstract objects** under it (glowing glassy shapes, isometric blocks, code brackets `{ }`, git-branch shapes, terminal windows) with a soft coloured glow behind them. Done in SVG/CSS or a simple Three.js scene, not stock images.
+- **Isometric line or block illustrations** (thin strokes, a couple of accent-coloured dots and connecting lines) for the auth screen and empty states, e.g. repos as blocks connected by contributor lines.
+- **Don't use real company or brand logos** (including programming-language logos) as decoration. Use abstract shapes, or plain text labels for languages.
+- Subtle motion only: slow float on hero objects, a soft glow on hover, cards fading in. Respect `prefers-reduced-motion`.
+
+### Quality bar
+- Must look good at 375 px wide (mobile) and on desktop.
+- WCAG AA contrast for all text (the grey secondary text must still pass on the dark background).
+- Every screen has designed empty, loading (skeleton cards) and error states.

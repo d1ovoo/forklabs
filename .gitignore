@@ -1,0 +1,30 @@
+node_modules/
+.pnpm-store/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Next.js
+web/.next/
+web/out/
+web/next-env.d.ts
+
+# Secrets: never commit. Copy .env.example files instead.
+.env
+.env.*
+!.env.example
+
+# Vercel / Supabase local state
+.vercel/
+supabase/.temp/
+supabase/.branches/
+
+# Pipeline scratch (GH Archive downloads, model cache)
+pipeline/.cache/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
