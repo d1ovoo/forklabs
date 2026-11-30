@@ -28,13 +28,13 @@ Other scripts: `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm nightly` (pipe
 ## GitHub sign-in (one-time)
 
 1. GitHub → Settings → Developer settings → **OAuth Apps → New OAuth App**
-   - Homepage URL: `https://forkable-app.vercel.app`
+   - Homepage URL: `https://forklabs.vercel.app`
    - Authorization callback URL: `https://zgpiqmtkbsaasnimrvlb.supabase.co/auth/v1/callback`
 2. Supabase dashboard → **Authentication → Sign In / Providers → GitHub**: enable it and paste the Client ID and a new Client Secret.
 3. Supabase dashboard → **Authentication → URL Configuration**:
-   - Site URL: `https://forkable-app.vercel.app`
-   - Redirect URLs: `https://forkable-app.vercel.app/**` and `http://localhost:3000/**`
+   - Site URL: `https://forklabs.vercel.app`
+   - Redirect URLs: `https://forklabs.vercel.app/**` and `http://localhost:3000/**`
 
 ## Build order
 
-Following SPEC §9. Done: **1. skeleton + GitHub sign-in** (live at https://forkable-app.vercel.app). Next: **2. pipeline v0**.
+Following SPEC §9. Done: **1. skeleton + GitHub sign-in** (live at https://forklabs.vercel.app). Next: **2. pipeline v0**.
