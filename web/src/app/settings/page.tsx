@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CONTENT_LANGS, MODES, MODE_COPY, PLATFORMS } from "@forklabs/core";
+import { CONTENT_LANGS, MODES, MODE_COPY, PLATFORMS, SKILL_LEVEL_COPY, TOPIC_CHIPS, type SkillLevel } from "@forklabs/core";
 import { Logo } from "@/components/logo";
 import { createClient } from "@/lib/supabase/server";
-import { saveSettings } from "./actions";
+import { saveInterests, saveSettings, saveSkills } from "./actions";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -37,15 +37,26 @@ async function SettingsForm({ searchParams }: { searchParams: PageProps<"/settin
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims?.sub;
   if (!userId) redirect("/login");
-  const { data: p } = await supabase.from("profiles").select("mode, content_langs, platforms, discovery").eq("id", userId).maybeSingle();
-  const { error } = await searchParams;
+  const [{ data: p }, { data: interests }, { data: levels }] = await Promise.all([
+    supabase.from("profiles").select("mode, content_langs, platforms, discovery").eq("id", userId).maybeSingle(),
+    supabase.from("user_interests").select("chips, free_text").eq("user_id", userId).maybeSingle(),
+    supabase.from("user_skill_levels").select("skill, level, kind").eq("user_id", userId).order("skill"),
+  ]);
+  const { error, saved } = await searchParams;
+  const chips = new Set((interests?.chips as string[] | undefined) ?? []);
 
   const langs = (p?.content_langs as string[] | null) ?? ["en"];
   const platforms = (p?.platforms as string[] | null) ?? null;
   const box = "h-4 w-4 accent-[#337aff]";
 
   return (
-    <form action={saveSettings} className="mt-8 space-y-6">
+    <div className="mt-8 space-y-6">
+      {saved && (
+        <p role="status" className="rounded-lg border border-accent/40 bg-accent/10 px-4 py-3 text-sm">
+          {saved === "skills" ? "Skills saved. Your feed rebuilds on your next visit." : "Interests saved. Your feed rebuilds on your next visit."}
+        </p>
+      )}
+    <form action={saveSettings} className="space-y-6">
       {error && (
         <p role="alert" className="rounded-lg border border-[#ff8a80]/40 px-4 py-3 text-sm text-[#ff8a80]">
           Your settings weren&apos;t saved. Try again.
@@ -91,15 +102,73 @@ async function SettingsForm({ searchParams }: { searchParams: PageProps<"/settin
         <p className="mt-2 text-[13px] text-muted">Ticked platforms are used when browser detection is off.</p>
       </Section>
 
-      <Section title="Interests and skills">
-        <p className="text-[15px] text-muted">Topics, swipes, the languages you write and your level in each.</p>
-        <Link href="/onboarding" className="btn-ghost mt-3">Edit interests and skills</Link>
-      </Section>
-
-      <div className="flex justify-end border-t border-line pt-6">
+      <div className="flex justify-end">
         <button type="submit" className="btn-primary">Save settings</button>
       </div>
     </form>
+
+    <form action={saveInterests} className="space-y-4">
+      <Section title="Topics" note="What your feed leans toward. What you've saved and skipped still counts.">
+        <div className="flex flex-wrap gap-2">
+          {TOPIC_CHIPS.map((c) => (
+            <label key={c.id} className="cursor-pointer rounded-full border border-line-strong px-3.5 py-1.5 text-sm text-muted transition-colors hover:text-fg has-[:checked]:border-accent has-[:checked]:bg-accent/15 has-[:checked]:text-fg has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent has-[:focus-visible]:outline-offset-2">
+              <input type="checkbox" name="chip" value={c.id} defaultChecked={chips.has(c.id)} className="sr-only" />
+              {c.label}
+            </label>
+          ))}
+        </div>
+        <label className="mt-4 block">
+          <span className="kicker text-muted">Describe what you&apos;re into</span>
+          <textarea
+            name="free_text"
+            defaultValue={(interests?.free_text as string | null) ?? ""}
+            maxLength={500}
+            rows={3}
+            className="mt-2 w-full resize-none rounded-md border border-line-strong bg-ink px-3 py-2 text-[15px] focus:border-accent"
+          />
+        </label>
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <Link href="/onboarding" className="text-sm text-muted underline-offset-4 hover:text-fg hover:underline">Redo the full setup, swipes included</Link>
+          <button type="submit" className="btn-primary">Save topics</button>
+        </div>
+      </Section>
+    </form>
+
+    <form action={saveSkills}>
+      <Section title="Languages you write" note="Your level decides which issues you see in Contribute mode.">
+        {(levels ?? []).length === 0 && <p className="text-sm text-muted">No languages yet. Add one below.</p>}
+        <ul className="divide-y divide-line">
+          {(levels ?? []).map((l) => (
+            <li key={String(l.skill)} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+              <span className="font-mono text-[14px]">{String(l.skill)}</span>
+              <LevelSelect name={`level:${l.skill}`} value={l.kind === "learning" ? "learning" : String(l.level)} withRemove />
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+          <input name="new_skill" placeholder="Add a language" aria-label="Add a language" className="min-w-0 flex-1 rounded-md border border-line-strong bg-ink px-3 py-2 text-sm focus:border-accent" />
+          <LevelSelect name="new_level" value="2" />
+        </div>
+        <div className="flex justify-end pt-2">
+          <button type="submit" className="btn-primary">Save languages</button>
+        </div>
+      </Section>
+    </form>
+    </div>
+  );
+}
+
+function LevelSelect({ name, value, withRemove = false }: { name: string; value: string; withRemove?: boolean }) {
+  return (
+    <select name={name} defaultValue={value} aria-label="Level" className="max-w-full rounded-md border border-line-strong bg-ink px-3 py-2 text-sm focus:border-accent">
+      {([1, 2, 3] as SkillLevel[]).map((lv) => (
+        <option key={lv} value={lv}>
+          {SKILL_LEVEL_COPY[lv].label}: {SKILL_LEVEL_COPY[lv].can}
+        </option>
+      ))}
+      <option value="learning">Want to learn</option>
+      {withRemove && <option value="remove">Remove</option>}
+    </select>
   );
 }
 

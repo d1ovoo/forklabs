@@ -201,7 +201,7 @@ export function IsoScene({
           <text
             x={forkCenter[0] + HALF + 10}
             y={forkCenter[1] + 4}
-            fill="#337aff"
+            fill="#6aa0ff"
             fontSize="11"
             letterSpacing="0.08em"
             style={{ fontFamily: "var(--font-geist-mono), monospace", textTransform: "uppercase" }}

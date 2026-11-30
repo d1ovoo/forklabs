@@ -42,7 +42,7 @@ export function RepoCard({ name, description, why, meta, badges = [], issues = [
           {corner}
         </div>
 
-        <p className="mt-4 text-sm leading-relaxed text-accent">{why}</p>
+        <p className="mt-4 text-sm leading-relaxed text-accent-fg">{why}</p>
 
         <ul className="mt-4 flex flex-wrap gap-2" aria-label="Details">
           {meta.map((m) => (
@@ -74,7 +74,7 @@ export function RepoCard({ name, description, why, meta, badges = [], issues = [
 export function CardActions() {
   return (
     <div className="flex shrink-0 gap-1.5">
-      <button type="button" aria-label="Save" className="grid h-8 w-8 place-items-center rounded-full border border-line-strong text-muted transition-colors hover:border-accent hover:text-accent">
+      <button type="button" aria-label="Save" className="grid h-8 w-8 place-items-center rounded-full border border-line-strong text-muted transition-colors hover:border-accent hover:text-accent-fg">
         <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 2.5h8v11L8 10.5 4 13.5z" strokeLinejoin="round" /></svg>
       </button>
       <button type="button" aria-label="Not interested" className="grid h-8 w-8 place-items-center rounded-full border border-line-strong text-muted transition-colors hover:border-fg hover:text-fg">

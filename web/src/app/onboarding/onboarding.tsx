@@ -339,7 +339,7 @@ function Levels(p: { skills: string[]; levels: Record<string, SkillLevel>; setLe
                     role="radio"
                     aria-checked={current === lv}
                     onClick={() => p.setLevels({ ...p.levels, [s]: lv })}
-                    className={`border-line-strong py-2 text-sm transition-colors [&:not(:first-child)]:border-l ${current === lv ? "bg-accent text-white" : "text-muted hover:bg-raised hover:text-fg"}`}
+                    className={`border-line-strong py-2 text-sm transition-colors [&:not(:first-child)]:border-l ${current === lv ? "bg-accent-strong text-white" : "text-muted hover:bg-raised hover:text-fg"}`}
                   >
                     {SKILL_LEVEL_COPY[lv].label}
                   </button>

@@ -23,7 +23,7 @@ export function LevelSuggestions({ suggestions }: { suggestions: LevelSuggestion
         </button>
         <button
           type="button"
-          className="rounded-full bg-accent px-4 py-1.5 text-white hover:bg-accent/90"
+          className="rounded-full bg-accent-strong px-4 py-1.5 text-white hover:bg-accent"
           onClick={() => (done(), start(async () => void (await applyLevelSuggestion(s.skill, s.to))))}
         >
           Lower it

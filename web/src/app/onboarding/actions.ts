@@ -8,7 +8,6 @@ import {
   TOPIC_CHIPS,
   cosine,
   fromPgVector,
-  interestVector,
   mean,
   mmr,
   normalize,
@@ -17,6 +16,7 @@ import {
   type SkillLevel,
 } from "@forklabs/core";
 import { createClient } from "@/lib/supabase/server";
+import { rebuildInterest } from "@/lib/interest";
 
 export type SwipeRepo = {
   id: number;
@@ -84,13 +84,6 @@ export type OnboardingInput = {
 
 export type OnboardingResult = { ok: false; error: string };
 
-async function embedText(supabase: Awaited<ReturnType<typeof createClient>>, text: string): Promise<number[] | null> {
-  if (!text.trim()) return null;
-  const { data, error } = await supabase.functions.invoke<{ embeddings: number[][] }>("embed", { body: { texts: [text] } });
-  if (error || !data?.embeddings?.[0]) return null; // free text is optional; don't block onboarding on it
-  return data.embeddings[0];
-}
-
 export async function completeOnboarding(input: OnboardingInput): Promise<OnboardingResult> {
   const { supabase, userId } = await requireUser();
 
@@ -106,40 +99,14 @@ export async function completeOnboarding(input: OnboardingInput): Promise<Onboar
     .slice(0, MAX_LEVEL_ROWS + 10);
   if (!MODES.includes(input.mode)) return { ok: false, error: "Choose how you want to use forklabs." };
 
-  // Gather the vectors.
-  const { data: chipRows } = chips.length
-    ? await supabase.from("topic_chips").select("embedding").in("id", chips)
-    : { data: [] };
-  const swipeIds = swipeEntries.map(([id]) => Number(id));
-  const { data: interests } = await supabase.from("user_interests").select("starred_repo_ids").eq("user_id", userId).maybeSingle();
-  const starredIds: number[] = (interests?.starred_repo_ids as number[] | undefined) ?? [];
-  const lookupIds = [...new Set([...swipeIds, ...starredIds])];
-  const { data: repoRows } = lookupIds.length
-    ? await supabase.from("repos").select("id, embedding").in("id", lookupIds).not("embedding", "is", null)
-    : { data: [] };
-  const repoVec = new Map((repoRows ?? []).map((r) => [Number(r.id), fromPgVector(r.embedding)]));
-  const vecOf = (id: number) => repoVec.get(id) ?? null;
-  const text = await embedText(supabase, freeText);
-
-  const vec = interestVector({
-    chips: (chipRows ?? []).map((c) => fromPgVector(c.embedding)).filter((v): v is number[] => !!v),
-    swipeYes: swipeEntries.filter(([, v]) => v).map(([id]) => vecOf(Number(id))).filter((v): v is number[] => !!v),
-    swipeNo: swipeEntries.filter(([, v]) => !v).map(([id]) => vecOf(Number(id))).filter((v): v is number[] => !!v),
-    text,
-    starred: starredIds.map(vecOf).filter((v): v is number[] => !!v),
-  });
+  // Earlier swipes still count; a re-run adds to them (skipping the round keeps the old answers).
+  const { data: prev } = await supabase.from("user_interests").select("swipes").eq("user_id", userId).maybeSingle();
+  const swipes = { ...((prev?.swipes as Record<string, boolean> | undefined) ?? {}), ...Object.fromEntries(swipeEntries) };
 
   const now = new Date().toISOString();
   const writes = await Promise.all([
     supabase.from("user_interests").upsert(
-      {
-        user_id: userId,
-        chips,
-        free_text: freeText || null,
-        swipes: Object.fromEntries(swipeEntries),
-        interest_vec: vec ? toPgVector(vec) : null,
-        updated_at: now,
-      },
+      { user_id: userId, chips, free_text: freeText || null, swipes, updated_at: now },
       { onConflict: "user_id" },
     ),
     supabase.from("user_skills").upsert(
@@ -160,5 +127,7 @@ export async function completeOnboarding(input: OnboardingInput): Promise<Onboar
 
   const failed = [...writes, levels, profile].find((r) => r.error);
   if (failed?.error) return { ok: false, error: "Saving your setup failed. Try again in a moment." };
+  // Interest vector from the new inputs, with everything learned from feedback replayed on top.
+  await rebuildInterest(supabase, userId);
   redirect("/feed");
 }

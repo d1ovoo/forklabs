@@ -21,7 +21,7 @@ export function Wordmark({ size = "md" }: { size?: "sm" | "md" }) {
   const sm = size === "sm";
   return (
     <span className="flex items-center gap-2.5 text-fg">
-      <BrandMark className={`text-accent ${sm ? "h-4 w-4" : "h-[22px] w-[22px]"}`} />
+      <BrandMark className={`text-accent-fg ${sm ? "h-4 w-4" : "h-[22px] w-[22px]"}`} />
       <span className={`font-brand font-medium tracking-[-0.05em] ${sm ? "text-[14px]" : "text-[17px]"}`}>forklabs</span>
     </span>
   );

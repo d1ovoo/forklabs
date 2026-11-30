@@ -36,12 +36,12 @@ export default function FeedPage({ searchParams }: PageProps<"/feed">) {
 async function Account() {
   const user = await getCurrentUser();
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2 sm:gap-3">
       <span className="flex items-center gap-2 text-sm text-muted">
         {user.avatarUrl ? <Image src={user.avatarUrl} alt="" width={24} height={24} className="rounded-full" /> : null}
         <span className="hidden sm:inline">{user.githubLogin ? `@${user.githubLogin}` : "Signed in"}</span>
       </span>
-      <Link href="/settings" className="btn-ghost hidden sm:inline-flex">Settings</Link>
+      <Link href="/settings" className="btn-ghost">Settings</Link>
       <form action={signOut}>
         <button type="submit" className="btn-ghost">Sign out</button>
       </form>

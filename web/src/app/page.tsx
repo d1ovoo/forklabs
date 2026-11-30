@@ -84,7 +84,7 @@ export default function Home() {
               {FEATURES.map(({ kicker, title, body, Art }, k) => (
                 <div key={kicker} className={`flex flex-col gap-3 border-line p-6 sm:p-7 ${CELL_BORDERS[k]}`}>
                   <Art />
-                  <p className="kicker mt-3 text-accent">{kicker}</p>
+                  <p className="kicker mt-3 text-accent-fg">{kicker}</p>
                   <h3 className="text-lg font-semibold tracking-tight">{title}</h3>
                   <p className="text-[14.5px] leading-relaxed text-muted">{body}</p>
                 </div>

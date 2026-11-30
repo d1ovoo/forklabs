@@ -51,7 +51,7 @@ export default function LoginPage() {
 
 function Check() {
   return (
-    <svg viewBox="0 0 16 16" className="mt-[3px] h-3.5 w-3.5 shrink-0 text-accent" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+    <svg viewBox="0 0 16 16" className="mt-[3px] h-3.5 w-3.5 shrink-0 text-accent-fg" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
       <path d="M3 8.5l3 3 7-7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );

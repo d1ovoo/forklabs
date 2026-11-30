@@ -111,7 +111,7 @@ export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: F
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <button type="button" onClick={() => setPreview(it.id)} className="kicker truncate text-left text-[13px] text-fg hover:text-accent">
+                      <button type="button" onClick={() => setPreview(it.id)} className="kicker truncate text-left text-[13px] text-fg hover:text-accent-fg">
                         {it.fullName}
                       </button>
                       <a href={`https://github.com/${it.fullName}`} target="_blank" rel="noopener noreferrer" aria-label={`${it.fullName} on GitHub`} className="shrink-0 text-muted hover:text-fg">
@@ -120,11 +120,11 @@ export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: F
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {mode === "both" && variant === "today" && (
-                        <span className={`kicker rounded-full px-2 py-0.5 text-[10px] ${it.kind === "contribute" ? "bg-accent/15 text-accent" : "border border-line-strong text-muted"}`}>
+                        <span className={`kicker rounded-full px-2 py-0.5 text-[10px] ${it.kind === "contribute" ? "bg-accent/15 text-accent-fg" : "border border-line-strong text-muted"}`}>
                           {it.kind === "contribute" ? "Contribute" : "Use"}
                         </span>
                       )}
-                      {it.stretch && <span className="kicker rounded-full border border-accent/50 px-2 py-0.5 text-[10px] text-accent">Stretch</span>}
+                      {it.stretch && <span className="kicker rounded-full border border-accent/50 px-2 py-0.5 text-[10px] text-accent-fg">Stretch</span>}
                       {it.isEarly && <span className="kicker rounded-full border border-line-strong px-2 py-0.5 text-[10px] text-muted">Early project</span>}
                     </div>
                   </div>
@@ -134,7 +134,7 @@ export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: F
                       aria-label={saved.has(it.id) ? "Remove from saved" : "Save"}
                       aria-pressed={saved.has(it.id)}
                       onClick={() => toggleSave(it.id)}
-                      className={`grid h-8 w-8 place-items-center rounded-full border transition-colors ${saved.has(it.id) ? "border-accent bg-accent text-white" : "border-line-strong text-muted hover:border-accent hover:text-accent"}`}
+                      className={`grid h-8 w-8 place-items-center rounded-full border transition-colors ${saved.has(it.id) ? "border-accent bg-accent-strong text-white" : "border-line-strong text-muted hover:border-accent hover:text-accent-fg"}`}
                     >
                       <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill={saved.has(it.id) ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M4 2.5h8v11L8 10.5 4 13.5z" strokeLinejoin="round" /></svg>
                     </button>
@@ -149,7 +149,7 @@ export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: F
                   {it.description ?? "No description."}
                   <span className="kicker mt-2 block text-[10.5px] text-muted">Read the README</span>
                 </button>
-                {it.why && <p className="mt-3 text-sm leading-relaxed text-accent">{it.why}</p>}
+                {it.why && <p className="mt-3 text-sm leading-relaxed text-accent-fg">{it.why}</p>}
                 {it.issues && it.issues.length > 0 && (
                   <div className="mt-4 rounded-md border border-line bg-ink/70 font-mono text-[12px]">
                     <p className="border-b border-line px-3 py-2 text-[10.5px] tracking-[0.08em] text-muted uppercase">Issues at your level</p>
@@ -178,7 +178,7 @@ export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: F
                     type="button"
                     disabled={opened.has(it.id)}
                     onClick={() => openedPr(it.id)}
-                    className="mt-3 self-start text-[13px] text-muted hover:text-accent disabled:text-accent"
+                    className="mt-3 self-start text-[13px] text-muted hover:text-accent-fg disabled:text-accent-fg"
                   >
                     {opened.has(it.id) ? "Nice. Noted that you opened a PR." : "I opened a PR here"}
                   </button>

@@ -79,14 +79,14 @@ export function ReadmePanel({ repoId, onClose, initial = null }: { repoId: numbe
             <p className="text-[15px] text-muted">
               This README couldn&apos;t be loaded here.{" "}
               {result.fullName && (
-                <a className="text-accent underline-offset-4 hover:underline" href={`https://github.com/${result.fullName}`} target="_blank" rel="noopener noreferrer">
+                <a className="text-accent-fg underline-offset-4 hover:underline" href={`https://github.com/${result.fullName}`} target="_blank" rel="noopener noreferrer">
                   Open it on GitHub
                 </a>
               )}
             </p>
           )}
           {result?.ok && (
-            <article className="prose prose-invert max-w-none prose-headings:tracking-tight prose-a:text-accent prose-img:inline-block prose-img:my-1 prose-pre:bg-ink prose-pre:border prose-pre:border-line prose-code:before:content-none prose-code:after:content-none">
+            <article className="prose prose-invert max-w-none prose-headings:tracking-tight prose-a:text-accent-fg prose-img:inline-block prose-img:my-1 prose-pre:bg-ink prose-pre:border prose-pre:border-line prose-code:before:content-none prose-code:after:content-none">
               <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw, rehypeSanitize]} urlTransform={transform}>
                 {result.markdown}
               </ReactMarkdown>
