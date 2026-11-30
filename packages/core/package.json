@@ -9,7 +9,8 @@
     "./scoring": "./scoring.ts",
     "./types": "./types.ts",
     "./chips": "./chips.ts",
-    "./vector": "./vector.ts"
+    "./vector": "./vector.ts",
+    "./reasons": "./reasons.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

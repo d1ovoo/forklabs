@@ -6,6 +6,7 @@ import {
   MODES,
   SWIPE_ROUND_SIZE,
   TOPIC_CHIPS,
+  cosine,
   fromPgVector,
   interestVector,
   mean,
@@ -57,7 +58,7 @@ export async function getSwipeDeck(chipIds: string[]): Promise<SwipeRepo[]> {
 
   type Row = { id: number; full_name: string; description: string | null; primary_lang: string | null; stars: number; topics: string[]; is_early: boolean; embedding: string };
   const rows = (data as Row[]).map((r) => ({ ...r, embedding: fromPgVector(r.embedding) ?? [] }));
-  return mmr(rows, query, SWIPE_ROUND_SIZE).map((r) => ({
+  return mmr(rows, (r) => cosine(r.embedding, query), SWIPE_ROUND_SIZE).map((r) => ({
     id: r.id,
     fullName: r.full_name,
     description: r.description,

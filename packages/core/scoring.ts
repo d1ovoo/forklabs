@@ -200,13 +200,14 @@ export function interestVector(input: {
 // ── §6.5: diversity (MMR) ────────────────────────────────────────────────────
 
 /**
- * Maximal marginal relevance: pick `k` items that are relevant to `query` but not near-copies of
- * each other. score = λ·sim(item, query) − (1−λ)·max sim(item, already picked).
+ * Maximal marginal relevance: pick `k` items that are relevant but not near-copies of each other.
+ * score = λ·relevance(item) − (1−λ)·max sim(item, already picked). Relevance is the caller's:
+ * similarity to a query for the swipe deck, the final ranking score for the feed.
  */
-export function mmr<T extends { embedding: Vec }>(items: readonly T[], query: Vec, k: number, lambda = MMR_LAMBDA): T[] {
+export function mmr<T extends { embedding: Vec }>(items: readonly T[], relevance: (item: T) => number, k: number, lambda = MMR_LAMBDA): T[] {
   const picked: T[] = [];
   const rest = [...items];
-  const rel = new Map(rest.map((it) => [it, cosine(it.embedding, query)]));
+  const rel = new Map(rest.map((it) => [it, relevance(it)]));
   while (picked.length < k && rest.length > 0) {
     let best = 0;
     let bestScore = -Infinity;
@@ -222,6 +223,9 @@ export function mmr<T extends { embedding: Vec }>(items: readonly T[], query: Ve
   }
   return picked;
 }
+
+/** A repo counts as matching one of the user's topic chips above this cosine (for the "why" line). */
+export const TOPIC_MATCH_COSINE = 0.8;
 
 // ── §3 Step 2: detected stack ────────────────────────────────────────────────
 
@@ -253,4 +257,39 @@ export function detectedStack(
       .sort((a, b) => b[1] - a[1])
       .map(([k, share]) => [k, Math.round(share * 1000) / 1000]),
   );
+}
+
+// ── §6.5: Use-mode ranking ───────────────────────────────────────────────────
+
+/** gte-small cosines between a taste vector and READMEs cluster in a narrow band; map it to 0–1. */
+export const INTEREST_COSINE_RANGE = { low: 0.72, high: 0.9 } as const;
+/** Freshness halves every this many days since the last push. */
+export const FRESHNESS_HALF_LIFE_DAYS = 14;
+/** README this long (cleaned chars) counts as complete. */
+export const README_COMPLETE_CHARS = 3000;
+/** Velocity unknown (older repo, snapshots not yet a week old): neutral-low, not zero. */
+export const QUALITY_UNKNOWN_VELOCITY = 0.3;
+
+export function interestScore(cos: number): number {
+  const { low, high } = INTEREST_COSINE_RANGE;
+  return Math.min(1, Math.max(0, (cos - low) / (high - low)));
+}
+
+/** quality = normalised log star velocity + README completeness (SPEC §6.5), each half. */
+export function qualityScore(r: { velocity30d: number | null; readmeChars: number | null }): number {
+  const v = r.velocity30d === null ? QUALITY_UNKNOWN_VELOCITY : Math.min(Math.log10(1 + Math.max(r.velocity30d, 0)) / 3, 1);
+  const readme = Math.min((r.readmeChars ?? 0) / README_COMPLETE_CHARS, 1);
+  return 0.5 * v + 0.5 * readme;
+}
+
+export function freshnessScore(pushedAt: Date | null, now: Date): number {
+  if (!pushedAt) return 0;
+  const days = Math.max(0, (now.getTime() - pushedAt.getTime()) / 86_400_000);
+  return 0.5 ** (days / FRESHNESS_HALF_LIFE_DAYS);
+}
+
+/** score = 0.6·interest + 0.25·quality + 0.15·freshness */
+export function useModeScore(parts: { interest: number; quality: number; freshness: number }): number {
+  const w = USE_MODE_WEIGHTS;
+  return w.interest * parts.interest + w.quality * parts.quality + w.freshness * parts.freshness;
 }

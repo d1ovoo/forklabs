@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   POPULAR_MIN_STARS_PER_30D,
   detectedStack,
+  freshnessScore,
+  interestScore,
+  qualityScore,
+  useModeScore,
   interestVector,
   isEarlyByAge,
   mmr,
@@ -9,6 +13,8 @@ import {
   poolPriority,
   starVelocity30d,
 } from "./scoring";
+import { cosine } from "./vector";
+import { whyLine } from "./reasons";
 
 const now = new Date("2026-11-30T03:00:00Z");
 const daysAgo = (n: number) => new Date(now.getTime() - n * 86_400_000);
@@ -117,7 +123,7 @@ describe("mmr", () => {
       { id: "a2", embedding: [0.98, 0.2, 0] },
       { id: "b", embedding: [0.8, 0, 0.6] },
     ];
-    expect(mmr(items, q, 2, 0.5).map((x) => x.id)).toEqual(["a", "b"]);
+    expect(mmr(items, (it) => cosine(it.embedding, q), 2, 0.5).map((x) => x.id)).toEqual(["a", "b"]);
   });
 });
 
@@ -134,5 +140,35 @@ describe("detectedStack", () => {
     );
     expect(Object.keys(s)).toEqual(["TypeScript", "Python"]);
     expect(s.TypeScript!).toBeGreaterThan(0.75);
+  });
+});
+
+describe("Use-mode parts", () => {
+  it("maps cosine into 0–1 and clamps", () => {
+    expect(interestScore(0.5)).toBe(0);
+    expect(interestScore(0.81)).toBeCloseTo(0.5, 5);
+    expect(interestScore(0.99)).toBe(1);
+  });
+  it("treats unknown velocity as neutral-low, not zero", () => {
+    expect(qualityScore({ velocity30d: null, readmeChars: 3000 })).toBeCloseTo(0.65, 5);
+    expect(qualityScore({ velocity30d: 0, readmeChars: 0 })).toBe(0);
+  });
+  it("halves freshness every two weeks", () => {
+    expect(freshnessScore(daysAgo(14), now)).toBeCloseTo(0.5, 5);
+    expect(freshnessScore(null, now)).toBe(0);
+  });
+  it("weights interest most", () => {
+    expect(useModeScore({ interest: 1, quality: 0, freshness: 0 })).toBeCloseTo(0.6, 5);
+  });
+});
+
+describe("whyLine", () => {
+  it("puts the strongest facts first", () => {
+    expect(
+      whyLine({ topic: "CLI", tasteMatch: false, language: "Rust", writesLanguage: true, pushedAt: daysAgo(2), velocity30d: 120, now }),
+    ).toBe("Matches your interest in CLI · Rust, which you write · +120 stars this month · active 2 days ago");
+  });
+  it("stays short when little is known", () => {
+    expect(whyLine({ topic: null, tasteMatch: false, language: null, writesLanguage: false, pushedAt: null, velocity30d: null, now })).toBe("");
   });
 });
