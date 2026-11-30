@@ -25,7 +25,7 @@ A website that recommends GitHub projects to **use** or to **contribute to**. It
 - Supabase project ref: `zgpiqmtkbsaasnimrvlb` (eu-central-1). Migrations live in `supabase/migrations/` and are applied in filename order.
 
 ## UI
-Follow `docs/SPEC.md` §11. Accent colour is terminal green `#3DDC97`. Logo: `docs/brand/` (mark SVG/PNG); in code `BrandMark` / `Wordmark` in `web/src/components/logo.tsx`. The wordmark is always Martian Mono 500, lowercase `forklabs`. Reference screenshots are in `docs/design-refs/`: take the style from them, but don't copy any one of them. Use the frontend-design skill if it's available.
+Follow `docs/SPEC.md` §11. Accent colour is forklabs blue `#337AFF` (it replaced the original terminal green). Logo: `docs/brand/` (mark SVG/PNG); in code `BrandMark` / `Wordmark` in `web/src/components/logo.tsx`. The wordmark is always Martian Mono 500, lowercase `forklabs`. Reference screenshots are in `docs/design-refs/`: take the style from them, but don't copy any one of them. Use the frontend-design skill if it's available.
 
 ## Free-tier limits to respect (check `docs/SPEC.md` §8)
 - Supabase Free: 500 MB database. Store aggregates, never raw event data. Keep the candidate pool capped.

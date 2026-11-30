@@ -65,7 +65,7 @@ export default function Home() {
           <div className="relative mx-auto mt-4 max-w-4xl">
             <IsoScene
               scene={HERO_SCENE}
-              title="Repositories drawn as blocks joined by branch lines. One branch forks off to a glowing green block labelled your PR."
+              title="Repositories drawn as blocks joined by branch lines. One branch forks off to a glowing blue block labelled your PR."
               className="mx-auto h-auto w-full max-w-[780px]"
             />
           </div>

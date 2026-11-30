@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* forklabs tokens (docs/SPEC.md §11). One accent: terminal green, used sparingly. */
+/* forklabs tokens (docs/SPEC.md §11). One accent: forklabs blue, used sparingly. */
 @theme {
   --color-ink: #0c0c0d;
   --color-surface: #161618;
@@ -9,8 +9,8 @@
   --color-line-strong: #3a3a40;
   --color-fg: #ededed;
   --color-muted: #8f8f95; /* 6.0:1 on ink, 5.6:1 on surface */
-  --color-accent: #3ddc97;
-  --color-accent-dim: #1f6e4c;
+  --color-accent: #337aff;
+  --color-accent-dim: #1d4e9e;
 }
 
 @theme inline {

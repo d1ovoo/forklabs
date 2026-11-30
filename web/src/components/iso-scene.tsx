@@ -1,6 +1,6 @@
 /**
  * Isometric "repo city": repos are blocks, contributor/branch lines connect them, and one
- * branch forks off to a floating green block (the PR you could open). Pure SVG, no images.
+ * branch forks off to a floating blue block (the PR you could open). Pure SVG, no images.
  */
 
 type Block = {
@@ -140,9 +140,9 @@ export function IsoScene({
     >
       <defs>
         <radialGradient id="iso-glow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#3ddc97" stopOpacity="0.32" />
-          <stop offset="60%" stopColor="#3ddc97" stopOpacity="0.06" />
-          <stop offset="100%" stopColor="#3ddc97" stopOpacity="0" />
+          <stop offset="0%" stopColor="#337aff" stopOpacity="0.32" />
+          <stop offset="60%" stopColor="#337aff" stopOpacity="0.06" />
+          <stop offset="100%" stopColor="#337aff" stopOpacity="0" />
         </radialGradient>
         <filter id="iso-blur" x="-50%" y="-50%" width="200%" height="200%">
           <feGaussianBlur stdDeviation="6" />
@@ -188,20 +188,20 @@ export function IsoScene({
       </g>
 
       {/* The fork */}
-      <path d={forkPath} stroke="#3ddc97" strokeWidth="1.6" fill="none" className="draw-fork" style={{ ["--len" as string]: 400 }} />
-      <circle cx={from[0]} cy={from[1]} r="4" fill="#3ddc97" />
+      <path d={forkPath} stroke="#337aff" strokeWidth="1.6" fill="none" className="draw-fork" style={{ ["--len" as string]: 400 }} />
+      <circle cx={from[0]} cy={from[1]} r="4" fill="#337aff" />
       <g className="float-a">
-        <polygon points={poly(forkTop)} fill="#3ddc97" opacity="0.35" filter="url(#iso-blur)" className="pulse-node" />
-        <g stroke="#3ddc97" strokeWidth="1.2" strokeLinejoin="round">
-          <polygon points={poly(forkLeft)} fill="#0f2a1e" />
-          <polygon points={poly(forkRight)} fill="#123524" />
-          <polygon points={poly(forkTop)} fill="#1a4a33" />
+        <polygon points={poly(forkTop)} fill="#337aff" opacity="0.35" filter="url(#iso-blur)" className="pulse-node" />
+        <g stroke="#337aff" strokeWidth="1.2" strokeLinejoin="round">
+          <polygon points={poly(forkLeft)} fill="#0e1f3f" />
+          <polygon points={poly(forkRight)} fill="#11264d" />
+          <polygon points={poly(forkTop)} fill="#17346b" />
         </g>
         {scene.fork.label ? (
           <text
             x={forkCenter[0] + HALF + 10}
             y={forkCenter[1] + 4}
-            fill="#3ddc97"
+            fill="#337aff"
             fontSize="11"
             letterSpacing="0.08em"
             style={{ fontFamily: "var(--font-geist-mono), monospace", textTransform: "uppercase" }}

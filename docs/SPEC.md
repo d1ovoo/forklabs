@@ -180,12 +180,12 @@ Reference screenshots are in `docs/design-refs/`. They show a **shared style**, 
 
 ### Overall look
 - **Dark by default.** Near-black background (#0B0B0C–#141416), surfaces one step lighter (#18181B), text off-white (#EDEDED), secondary text grey (#8A8A8F).
-- **One accent colour** used sparingly, for glows, active states and the "why this repo" highlight. **Decided: terminal green (#3DDC97).** (Electric cyan #5EE6FF was the alternative.) Purple/blue gradient glows are fine for hero art only.
+- **One accent colour** used sparingly, for glows, active states and the "why this repo" highlight. **Decided: forklabs blue (#337AFF)** (replaced terminal green #3DDC97, Nov 2026). Purple/blue gradient glows are fine for hero art only.
 - **Lots of empty space.** Few elements per screen, centred hero layouts.
 - **Optional light theme** later, in the softer and more playful style of the language-app reference (pastel gradient background, floating 3D tiles). Not in the MVP.
 
 ### Brand
-- **Mark:** three faceted blades around a hollow hub, each blade's tip split in two (abstract, rotational, the fork in every blade). Monochrome: off-white `#EDEDED` on dark, near-black on light. Assets in `docs/brand/`.
+- **Mark:** three faceted blades around a hollow hub, each blade's tip split in two (abstract, rotational, the fork in every blade). Blue `#337AFF` mark on dark; cream `#FBF2EC` mark on a blue tile for the app icon/favicon; near-black on light. Corners softened. Assets in `docs/brand/`.
 - **Wordmark:** lowercase `forklabs` in **Martian Mono** 500, tracking −5%. Martian Mono is for the wordmark only; UI text stays Geist / Geist Mono.
 
 ### Typography

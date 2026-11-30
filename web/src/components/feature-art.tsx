@@ -24,9 +24,9 @@ export function UseArt() {
   return (
     <svg viewBox="0 0 168 96" className={frame} aria-hidden="true">
       <Grid />
-      <circle cx="118" cy="38" r="28" fill="none" stroke="#3ddc97" strokeDasharray="2 3" />
+      <circle cx="118" cy="38" r="28" fill="none" stroke="#337aff" strokeDasharray="2 3" />
       {dots.map(([x, y, hit], k) => (
-        <circle key={k} cx={x} cy={y} r={hit ? 3.5 : 2.5} fill={hit ? "#3ddc97" : "#5a5a63"} />
+        <circle key={k} cx={x} cy={y} r={hit ? 3.5 : 2.5} fill={hit ? "#337aff" : "#5a5a63"} />
       ))}
     </svg>
   );
@@ -53,7 +53,7 @@ export function ContributeArt() {
               y="0"
               width="7"
               height="7"
-              fill={n < r.d ? (r.ok ? "#3ddc97" : "#5a5a63") : "none"}
+              fill={n < r.d ? (r.ok ? "#337aff" : "#5a5a63") : "none"}
               stroke={n < r.d ? "none" : "#3a3a40"}
             />
           ))}
@@ -77,7 +77,7 @@ export function HealthArt() {
             <path
               d={`M${x},64 Q${x + 14},${k === 2 ? 22 : 34} ${x + 22},64`}
               fill="none"
-              stroke={k === 2 ? "#3ddc97" : "#5a5a63"}
+              stroke={k === 2 ? "#337aff" : "#5a5a63"}
               strokeWidth="1.3"
             />
           )}
@@ -97,9 +97,9 @@ export function EarlyArt() {
         <polygon points="64,58 84,68 84,80 64,70" fill="#121214" />
         <polygon points="104,58 84,68 84,80 104,70" fill="#18181b" />
       </g>
-      <path d="M84,58 C84,38 104,36 112,22" fill="none" stroke="#3ddc97" strokeWidth="1.5" />
-      <circle cx="84" cy="58" r="3" fill="#3ddc97" />
-      <circle cx="112" cy="22" r="4" fill="none" stroke="#3ddc97" strokeWidth="1.5" />
+      <path d="M84,58 C84,38 104,36 112,22" fill="none" stroke="#337aff" strokeWidth="1.5" />
+      <circle cx="84" cy="58" r="3" fill="#337aff" />
+      <circle cx="112" cy="22" r="4" fill="none" stroke="#337aff" strokeWidth="1.5" />
     </svg>
   );
 }

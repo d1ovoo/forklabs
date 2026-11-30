@@ -41,7 +41,7 @@ export default function LoginPage() {
         <h2 className="headline max-w-[14ch] text-center text-[52px]">Repos that fit the way you work.</h2>
         <IsoScene
           scene={COMPACT_SCENE}
-          title="Repositories drawn as blocks joined by branch lines, with one branch forking to a green block labelled your PR."
+          title="Repositories drawn as blocks joined by branch lines, with one branch forking to a blue block labelled your PR."
           className="mt-10 h-auto w-full max-w-[520px]"
         />
       </div>
