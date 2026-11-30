@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { importGitHubProfile } from "@/lib/github-import";
 
 /**
  * OAuth return point. Exchanges the code for a session.
- * SPEC §3 Step 0: the GitHub provider_token is only available here. Reading public repos,
- * languages and stars from it lands with onboarding (SPEC §9 step 3).
+ * SPEC §3 Step 0: the GitHub provider_token is only available here, so the public-profile
+ * import (languages, stars) runs now and the token is not kept.
  */
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -14,8 +15,11 @@ export async function GET(request: Request) {
 
   if (code) {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      if (data.session?.provider_token && data.user) {
+        await importGitHubProfile(supabase, data.user.id, data.session.provider_token);
+      }
       const forwardedHost = request.headers.get("x-forwarded-host");
       if (process.env.NODE_ENV !== "development" && forwardedHost) {
         return NextResponse.redirect(`https://${forwardedHost}${next}`);

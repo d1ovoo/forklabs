@@ -6,6 +6,7 @@
  * The weights the spec already fixes are pinned here now.
  */
 import type { SkillLevel } from "./types";
+import { cosine, mean, normalize, weightedSum, type Vec } from "./vector";
 
 // ── Embeddings ───────────────────────────────────────────────────────────────
 /** Same model in pipeline and at query time, or vectors can't be compared. */
@@ -165,3 +166,91 @@ export const FEED_CACHE_SIZE = 100;
 export const ROCCHIO = { saved: 0.1, dismissed: 0.05 } as const;
 /** "Too hard" reports or above-level saves before suggesting a level change. Never applied automatically. */
 export const LEVEL_SUGGESTION_THRESHOLD = 3;
+
+// ── §3 Step 1: interest vector ───────────────────────────────────────────────
+
+/**
+ * v_interest = normalize( w_chip·mean(chips) + w_swipe·(mean(yes) − 0.5·mean(no)) + w_text·text + w_star·mean(starred) ),
+ * with the weights rescaled over whichever inputs the user actually gave. Null if they gave none.
+ */
+export function interestVector(input: {
+  chips: readonly Vec[];
+  swipeYes: readonly Vec[];
+  swipeNo: readonly Vec[];
+  text: Vec | null;
+  starred: readonly Vec[];
+}): number[] | null {
+  const w = INTEREST_WEIGHTS;
+  const yes = mean(input.swipeYes);
+  const no = mean(input.swipeNo);
+  const swipe = yes || no ? weightedSum([[yes, 1], [no, -SWIPE_NO_FACTOR]]) : null;
+  const parts: [Vec | null, number][] = [
+    [mean(input.chips), w.chip],
+    [swipe, w.swipe],
+    [input.text, w.text],
+    [mean(input.starred), w.star],
+  ];
+  const present = parts.filter(([v]) => v !== null);
+  if (present.length === 0) return null;
+  const total = present.reduce((s, [, x]) => s + x, 0);
+  const sum = weightedSum(present.map(([v, x]) => [v, x / total]));
+  return sum ? normalize(sum) : null;
+}
+
+// ── §6.5: diversity (MMR) ────────────────────────────────────────────────────
+
+/**
+ * Maximal marginal relevance: pick `k` items that are relevant to `query` but not near-copies of
+ * each other. score = λ·sim(item, query) − (1−λ)·max sim(item, already picked).
+ */
+export function mmr<T extends { embedding: Vec }>(items: readonly T[], query: Vec, k: number, lambda = MMR_LAMBDA): T[] {
+  const picked: T[] = [];
+  const rest = [...items];
+  const rel = new Map(rest.map((it) => [it, cosine(it.embedding, query)]));
+  while (picked.length < k && rest.length > 0) {
+    let best = 0;
+    let bestScore = -Infinity;
+    rest.forEach((it, i) => {
+      const redundancy = picked.length ? Math.max(...picked.map((p) => cosine(p.embedding, it.embedding))) : 0;
+      const score = lambda * rel.get(it)! - (1 - lambda) * redundancy;
+      if (score > bestScore) {
+        bestScore = score;
+        best = i;
+      }
+    });
+    picked.push(rest.splice(best, 1)[0]!);
+  }
+  return picked;
+}
+
+// ── §3 Step 2: detected stack ────────────────────────────────────────────────
+
+/** A repo's language bytes count less the longer ago it was pushed (half-life in months). */
+export const STACK_RECENCY_HALF_LIFE_MONTHS = 12;
+/** Languages below this share of the weighted total are dropped as noise. */
+export const STACK_MIN_SHARE = 0.03;
+
+export function detectedStack(
+  repos: readonly { languages: Record<string, number>; pushedAt: Date }[],
+  now: Date,
+  ignore: ReadonlySet<string> = new Set(),
+): Record<string, number> {
+  const totals: Record<string, number> = {};
+  for (const r of repos) {
+    const months = Math.max(0, (now.getTime() - r.pushedAt.getTime()) / (30 * 86_400_000));
+    const decay = 0.5 ** (months / STACK_RECENCY_HALF_LIFE_MONTHS);
+    for (const [lang, bytes] of Object.entries(r.languages)) {
+      if (ignore.has(lang)) continue;
+      totals[lang] = (totals[lang] ?? 0) + bytes * decay;
+    }
+  }
+  const sum = Object.values(totals).reduce((a, b) => a + b, 0);
+  if (sum === 0) return {};
+  return Object.fromEntries(
+    Object.entries(totals)
+      .map(([k, v]) => [k, v / sum] as const)
+      .filter(([, share]) => share >= STACK_MIN_SHARE)
+      .sort((a, b) => b[1] - a[1])
+      .map(([k, share]) => [k, Math.round(share * 1000) / 1000]),
+  );
+}

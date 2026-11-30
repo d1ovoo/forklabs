@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   POPULAR_MIN_STARS_PER_30D,
+  detectedStack,
+  interestVector,
   isEarlyByAge,
+  mmr,
   poolDoor,
   poolPriority,
   starVelocity30d,
@@ -87,5 +90,49 @@ describe("isEarlyByAge", () => {
   it("marks repos younger than 120 days", () => {
     expect(isEarlyByAge(daysAgo(119), now)).toBe(true);
     expect(isEarlyByAge(daysAgo(121), now)).toBe(false);
+  });
+});
+
+describe("interestVector", () => {
+  const e = (i: number) => Array.from({ length: 4 }, (_, k) => (k === i ? 1 : 0));
+  it("returns null when the user gave nothing", () => {
+    expect(interestVector({ chips: [], swipeYes: [], swipeNo: [], text: null, starred: [] })).toBeNull();
+  });
+  it("uses a lone input as-is (weights rescale)", () => {
+    expect(interestVector({ chips: [e(0)], swipeYes: [], swipeNo: [], text: null, starred: [] })).toEqual([1, 0, 0, 0]);
+  });
+  it("pushes away from disliked swipes and weights swipes above chips", () => {
+    const v = interestVector({ chips: [e(0)], swipeYes: [e(1)], swipeNo: [e(2)], text: null, starred: [] })!;
+    expect(v[1]).toBeGreaterThan(v[0]!);
+    expect(v[2]).toBeLessThan(0);
+    expect(Math.hypot(...v)).toBeCloseTo(1, 6);
+  });
+});
+
+describe("mmr", () => {
+  it("prefers a diverse pick over a near-duplicate", () => {
+    const q = [1, 0, 0];
+    const items = [
+      { id: "a", embedding: [0.99, 0.14, 0] },
+      { id: "a2", embedding: [0.98, 0.2, 0] },
+      { id: "b", embedding: [0.8, 0, 0.6] },
+    ];
+    expect(mmr(items, q, 2, 0.5).map((x) => x.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("detectedStack", () => {
+  it("weights recent repos more and drops noise", () => {
+    const s = detectedStack(
+      [
+        { languages: { TypeScript: 1000, CSS: 10 }, pushedAt: now },
+        { languages: { Python: 1000 }, pushedAt: daysAgo(720) },
+        { languages: { Dockerfile: 500 }, pushedAt: now },
+      ],
+      now,
+      new Set(["Dockerfile"]),
+    );
+    expect(Object.keys(s)).toEqual(["TypeScript", "Python"]);
+    expect(s.TypeScript!).toBeGreaterThan(0.75);
   });
 });

@@ -7,7 +7,9 @@
   "exports": {
     ".": "./index.ts",
     "./scoring": "./scoring.ts",
-    "./types": "./types.ts"
+    "./types": "./types.ts",
+    "./chips": "./chips.ts",
+    "./vector": "./vector.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

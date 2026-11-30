@@ -145,6 +145,8 @@ Update the interest vector (Rocchio): `v ← normalize(v + 0.1·saved − 0.05·
 - `issues` (id, repo_id, number, title, url, updated_at, scope, clarity, knowledge_needed, skills text[], summary, issue_score, scored_at)
 - `feedback` (user_id, repo_id, issue_id nullable, action, reason, created_at)
 - `feed_cache` (user_id, mode, items jsonb, generated_at)
+- `topic_chips` (id, label, description, sort, embedding): onboarding chips, synced and embedded by the pipeline from `packages/core/chips.ts`.
+- Onboarding storage details: `user_interests` also keeps `swipes` and `starred_repo_ids` (GitHub ids read once at sign-in); `user_skills` keeps `want_to_learn` and `imported_at`. Free text is embedded by the `embed` Edge Function (gte-small, max 4 texts per call because of the free tier's CPU limit).
 - Indexes: HNSW on `repos.embedding`; btree on everything that gets filtered.
 
 ## 8. Free-tier budget

@@ -1,6 +1,7 @@
 /**
  * forklabs nightly pipeline, v0 (docs/SPEC.md §5, build step 2). Run with `pnpm nightly`.
  *
+ *   chips     keep topic_chips (onboarding) in sync with packages/core/chips.ts, embedded
  *   discover  GitHub Search: repos (≥5 stars, not fork/archived/mirror/template) pushed since the last run
  *   filter    junk patterns (dotfiles, awesome lists, homework, spam…) on search metadata
  *   screen    GraphQL, cheap: flags, stars, README for new finds, pool members seen tonight, members due a re-check
@@ -18,6 +19,7 @@ import { parseArgs } from "node:util";
 import { README_MIN_CHARS, discoveryPrior, poolPriority } from "@forklabs/core";
 import { config } from "./config";
 import * as store from "./db";
+import { syncChips } from "./chips";
 import { embedTexts } from "./embed";
 import { junkCheck, readmeSaysUnmaintained, type JunkVerdict } from "./filters";
 import { graphqlPointsUsed } from "./github/client";
@@ -61,6 +63,8 @@ async function main() {
   const runId = db ? await store.startRun(db, from, until) : null;
 
   try {
+    if (db) await syncChips(db);
+
     // ── discover + filter ───────────────────────────────────────────────────
     const { repos: found, stats: discoverStats } = await discoverPushedRepos(from, until, { maxRepos: num(args["max-discover"]) });
     stats.discover = { repos: found.size, ...discoverStats };
