@@ -41,8 +41,9 @@ const CANDIDATES = 60;
 
 /** ~10 real pool repos close to the chosen topics, kept diverse with MMR (SPEC §3 Step 1). */
 export async function getSwipeDeck(chipIds: string[]): Promise<SwipeRepo[]> {
-  const { supabase } = await requireUser();
+  const { supabase, userId } = await requireUser();
   const ids = chipIds.filter((id) => CHIP_IDS.has(id));
+  const { data: prefs } = await supabase.from("profiles").select("content_langs").eq("id", userId).maybeSingle();
 
   const { data: chips } = await supabase
     .from("topic_chips")
@@ -53,7 +54,11 @@ export async function getSwipeDeck(chipIds: string[]): Promise<SwipeRepo[]> {
   if (!centre) return [];
 
   const query = normalize(centre);
-  const { data, error } = await supabase.rpc("match_repos", { query: toPgVector(query), match_count: CANDIDATES });
+  const { data, error } = await supabase.rpc("match_repos", {
+    query: toPgVector(query),
+    match_count: CANDIDATES,
+    content_langs: (prefs?.content_langs as string[] | undefined) ?? ["en"],
+  });
   if (error || !data) return [];
 
   type Row = { id: number; full_name: string; description: string | null; primary_lang: string | null; stars: number; topics: string[]; is_early: boolean; embedding: string };

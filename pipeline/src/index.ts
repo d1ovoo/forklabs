@@ -16,7 +16,7 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { README_MIN_CHARS, discoveryPrior, poolPriority } from "@forklabs/core";
+import { README_MIN_CHARS, contentLanguage, discoveryPrior, poolPriority } from "@forklabs/core";
 import { config } from "./config";
 import * as store from "./db";
 import { syncChips } from "./chips";
@@ -189,6 +189,18 @@ async function main() {
     log("pool", `${keep.length} in pool after this run`, stats.pool as Record<string, unknown>);
     log("pool", "rejections", rejected);
 
+    // One-off catch-up: embedded members whose language was never read from their README.
+    const unknownLang = keep.filter((r) => r.embedded_at && !r.content_lang && r.readme_path);
+    if (unknownLang.length && !args["skip-embed"]) {
+      const texts = await enrichRepos(unknownLang.map((r) => ({ nodeId: r.node_id, readmePath: r.readme_path! })));
+      for (const r of unknownLang) {
+        const e = texts.get(r.node_id);
+        if (e) r.content_lang = contentLanguage(`${r.description ?? ""}
+${e.readmeText ? cleanReadme(e.readmeText) : ""}`);
+      }
+      log("lang", `read language for ${unknownLang.length} pool members`);
+    }
+
     if (db) {
       await store.upsertRepos(db, keep);
       await store.deleteRepos(db, [...drop]);
@@ -226,6 +238,8 @@ async function main() {
         r.langs = e.langs;
         r.primary_lang = e.primaryLang ?? r.primary_lang;
         r.readme_chars = readme.length;
+        r.content_lang = contentLanguage(`${r.description ?? ""}
+${readme}`);
         // The history query skips file sizes (slow), so the README size comes from its text.
         if (!r.readme_bytes) {
           r.readme_bytes = Buffer.byteLength(e.readmeText ?? "");

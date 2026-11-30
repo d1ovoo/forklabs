@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { MODE_COPY, type Mode } from "@forklabs/core";
+import { headers } from "next/headers";
+import { MODE_COPY, platformFromUserAgent, type Discovery, type Mode, type Platform } from "@forklabs/core";
 import { Logo } from "@/components/logo";
 import { getCurrentUser } from "@/lib/auth";
 import { getSaved, getUseFeed } from "@/lib/feed";
@@ -39,7 +40,7 @@ async function Account() {
         {user.avatarUrl ? <Image src={user.avatarUrl} alt="" width={24} height={24} className="rounded-full" /> : null}
         <span className="hidden sm:inline">{user.githubLogin ? `@${user.githubLogin}` : "Signed in"}</span>
       </span>
-      <Link href="/onboarding" className="btn-ghost hidden sm:inline-flex">Edit setup</Link>
+      <Link href="/settings" className="btn-ghost hidden sm:inline-flex">Settings</Link>
       <form action={signOut}>
         <button type="submit" className="btn-ghost">Sign out</button>
       </form>
@@ -50,12 +51,22 @@ async function Account() {
 async function Feed({ searchParams }: { searchParams: PageProps<"/feed">["searchParams"] }) {
   const user = await getCurrentUser();
   const supabase = await createClient();
-  const { data: profile } = await supabase.from("profiles").select("mode").eq("id", user.id).maybeSingle();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("mode, content_langs, platforms, discovery")
+    .eq("id", user.id)
+    .maybeSingle();
   if (!profile?.mode) redirect("/onboarding");
 
   const { tab } = await searchParams;
   const saved = tab === "saved";
-  const items = saved ? await getSaved(supabase, user.id) : await getUseFeed(supabase, user.id, user.githubLogin);
+  const browserOs = platformFromUserAgent((await headers()).get("user-agent"));
+  const prefs = {
+    contentLangs: (profile.content_langs as string[] | null) ?? ["en"],
+    platforms: (profile.platforms as Platform[] | null) ?? (browserOs ? [browserOs] : null),
+    discovery: ((profile.discovery as Discovery | null) ?? "balanced") as Discovery,
+  };
+  const items = saved ? await getSaved(supabase, user.id) : await getUseFeed(supabase, user.id, user.githubLogin, prefs);
   const mode = profile.mode as Mode;
 
   return (
@@ -76,7 +87,8 @@ async function Feed({ searchParams }: { searchParams: PageProps<"/feed">["search
           you&apos;re seeing repos to use.
         </p>
       )}
-      <FeedGrid initialItems={items} variant={saved ? "saved" : "today"} now={new Date().getTime()} />
+      {/* key: switching tabs must remount, or the grid keeps the previous tab's list */}
+      <FeedGrid key={saved ? "saved" : "today"} initialItems={items} variant={saved ? "saved" : "today"} now={new Date().getTime()} />
     </>
   );
 }

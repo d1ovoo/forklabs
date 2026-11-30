@@ -130,7 +130,15 @@ export function discoveryPrior(r: { stars: number; hasDescription: boolean; topi
   );
 }
 
-/** Age-based part of the Early project rule (SPEC §6.3). The outside-interaction part lands with health metrics. */
+/** A repo this popular isn't "early", however young (user feedback: a 46k-star repo got the badge). */
+export const EARLY_PROJECT_MAX_STARS = 1000;
+
+/** Early project (SPEC §6.3): young and still small. The outside-interaction part lands with health metrics. */
+export function isEarly(createdAt: Date, stars: number, now: Date): boolean {
+  return daysBetween(createdAt, now) < EARLY_PROJECT_MAX_AGE_DAYS && stars < EARLY_PROJECT_MAX_STARS;
+}
+
+/** Age-only test, for the discovery prior (a young repo with many stars still deserves a quick look). */
 export function isEarlyByAge(createdAt: Date, now: Date): boolean {
   return daysBetween(createdAt, now) < EARLY_PROJECT_MAX_AGE_DAYS;
 }
@@ -286,6 +294,15 @@ export function freshnessScore(pushedAt: Date | null, now: Date): number {
   if (!pushedAt) return 0;
   const days = Math.max(0, (now.getTime() - pushedAt.getTime()) / 86_400_000);
   return 0.5 ** (days / FRESHNESS_HALF_LIFE_DAYS);
+}
+
+/** Discovery setting: how hard very popular repos are pushed down. "balanced" is the default. */
+export const DISCOVERY_PENALTY = { popular: 0, balanced: 0.12, niche: 0.3 } as const;
+export type Discovery = keyof typeof DISCOVERY_PENALTY;
+
+/** Subtracted from the Use score: w · popularity, popularity = log10(1+stars)/5 capped at 1 (100k stars → 1). */
+export function popularityPenalty(stars: number, discovery: Discovery): number {
+  return DISCOVERY_PENALTY[discovery] * Math.min(Math.log10(1 + Math.max(stars, 0)) / 5, 1);
 }
 
 /** score = 0.6·interest + 0.25·quality + 0.15·freshness */

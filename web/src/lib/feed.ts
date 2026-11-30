@@ -9,11 +9,17 @@ import {
   fromPgVector,
   interestScore,
   mmr,
+  platformHint,
+  popularityPenalty,
   qualityScore,
   useModeScore,
   whyLine,
 } from "@forklabs/core";
 import type { createClient } from "@/lib/supabase/server";
+import type { Discovery, Platform } from "@forklabs/core";
+
+/** Feed preferences (Settings). platforms null = use the browser's OS. */
+export type FeedPrefs = { contentLangs: string[]; platforms: Platform[] | null; discovery: Discovery };
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -53,7 +59,12 @@ type Candidate = {
  * 0.6·interest + 0.25·quality + 0.15·freshness, top diversified with MMR, 20 cards, each with
  * a reason. Cached per day in feed_cache. Repos the user saved or dismissed never show again.
  */
-export async function getUseFeed(supabase: Supabase, userId: string, githubLogin: string | null): Promise<FeedItem[]> {
+export async function getUseFeed(
+  supabase: Supabase,
+  userId: string,
+  githubLogin: string | null,
+  prefs: FeedPrefs,
+): Promise<FeedItem[]> {
   const [{ data: interests }, { data: cache }, { data: feedback }] = await Promise.all([
     supabase.from("user_interests").select("interest_vec, chips, updated_at").eq("user_id", userId).maybeSingle(),
     supabase.from("feed_cache").select("items, shown_ids, generated_at").eq("user_id", userId).eq("mode", "use").maybeSingle(),
@@ -75,6 +86,7 @@ export async function getUseFeed(supabase: Supabase, userId: string, githubLogin
     query: vec ? `[${vec.join(",")}]` : null,
     match_count: CANDIDATES,
     exclude,
+    content_langs: prefs.contentLangs.length ? prefs.contentLangs : null,
   });
   if (error) throw new Error(`feed candidates: ${error.message}`);
 
@@ -82,7 +94,13 @@ export async function getUseFeed(supabase: Supabase, userId: string, githubLogin
   const now = new Date();
   const candidates = ((rows ?? []) as (Omit<Candidate, "embedding"> & { embedding: string })[])
     .map((r) => ({ ...r, embedding: fromPgVector(r.embedding) ?? [] }))
-    .filter((r) => !own || !r.full_name.toLowerCase().startsWith(own));
+    .filter((r) => !own || !r.full_name.toLowerCase().startsWith(own))
+    // Don't recommend a macOS-only app to someone on Windows (and so on).
+    .filter((r) => {
+      if (!prefs.platforms) return true;
+      const only = platformHint({ description: r.description, topics: r.topics });
+      return !only || prefs.platforms.includes(only);
+    });
 
   const scored = candidates
     .map((r) => {
@@ -92,7 +110,7 @@ export async function getUseFeed(supabase: Supabase, userId: string, githubLogin
         quality: qualityScore({ velocity30d: r.star_velocity_30d, readmeChars: r.readme_chars }),
         freshness: freshnessScore(r.pushed_at ? new Date(r.pushed_at) : null, now),
       });
-      return { ...r, score };
+      return { ...r, score: score - popularityPenalty(r.stars, prefs.discovery) };
     })
     .sort((a, b) => b.score - a.score);
 

@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import type { FeedItem } from "@/lib/feed";
 import { recordDismissReason, recordFeedback, removeSaved, type DismissReason } from "./actions";
+import { ReadmePanel } from "./readme-panel";
 
 const WHY_NOT: { id: DismissReason; label: string }[] = [
   { id: "topic", label: "Not my topic" },
@@ -25,6 +26,8 @@ export function FeedGrid({ initialItems, variant, now }: { initialItems: FeedIte
   const [items, setItems] = useState(initialItems);
   const [saved, setSaved] = useState<Set<number>>(new Set(variant === "saved" ? initialItems.map((i) => i.id) : []));
   const [askWhy, setAskWhy] = useState<number | null>(null);
+  const [preview, setPreview] = useState<number | null>(null);
+  const closePreview = useCallback(() => setPreview(null), []);
   const [, start] = useTransition();
 
   const drop = (id: number) => setItems((xs) => xs.filter((x) => x.id !== id));
@@ -74,6 +77,8 @@ export function FeedGrid({ initialItems, variant, now }: { initialItems: FeedIte
   }
 
   return (
+    <>
+    {preview !== null && <ReadmePanel repoId={preview} onClose={closePreview} />}
     <ul className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
       {items.map((it) => (
         <li key={it.id} className="clip-corner bg-line p-px">
@@ -96,9 +101,14 @@ export function FeedGrid({ initialItems, variant, now }: { initialItems: FeedIte
               <>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <a href={`https://github.com/${it.fullName}`} target="_blank" rel="noopener noreferrer" className="kicker block truncate text-[13px] text-fg hover:text-accent">
-                      {it.fullName}
-                    </a>
+                    <div className="flex items-center gap-1.5">
+                      <button type="button" onClick={() => setPreview(it.id)} className="kicker truncate text-left text-[13px] text-fg hover:text-accent">
+                        {it.fullName}
+                      </button>
+                      <a href={`https://github.com/${it.fullName}`} target="_blank" rel="noopener noreferrer" aria-label={`${it.fullName} on GitHub`} className="shrink-0 text-muted hover:text-fg">
+                        <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="M6 3H3v10h10v-3M9 3h4v4M13 3L7 9" /></svg>
+                      </a>
+                    </div>
                     {it.isEarly && <span className="kicker mt-2 inline-block rounded-full border border-line-strong px-2 py-0.5 text-[10px] text-muted">Early project</span>}
                   </div>
                   <div className="flex shrink-0 gap-1.5">
@@ -118,7 +128,10 @@ export function FeedGrid({ initialItems, variant, now }: { initialItems: FeedIte
                     )}
                   </div>
                 </div>
-                <p className="mt-3 text-[15px] leading-snug text-fg/90">{it.description ?? "No description."}</p>
+                <button type="button" onClick={() => setPreview(it.id)} className="mt-3 text-left text-[15px] leading-snug text-fg/90 hover:text-fg">
+                  {it.description ?? "No description."}
+                  <span className="kicker mt-2 block text-[10.5px] text-muted">Read the README</span>
+                </button>
                 {it.why && <p className="mt-3 text-sm leading-relaxed text-accent">{it.why}</p>}
                 <ul className="mt-auto flex flex-wrap gap-2 pt-4" aria-label="Details">
                   {it.language && <li className="rounded-md bg-raised px-2 py-1 font-mono text-[11.5px] text-muted">{it.language}</li>}
@@ -131,5 +144,6 @@ export function FeedGrid({ initialItems, variant, now }: { initialItems: FeedIte
         </li>
       ))}
     </ul>
+    </>
   );
 }

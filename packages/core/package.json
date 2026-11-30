@@ -10,7 +10,8 @@
     "./types": "./types.ts",
     "./chips": "./chips.ts",
     "./vector": "./vector.ts",
-    "./reasons": "./reasons.ts"
+    "./reasons": "./reasons.ts",
+    "./content": "./content.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

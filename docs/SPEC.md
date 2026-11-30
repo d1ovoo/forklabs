@@ -110,7 +110,7 @@ Signals (from the GitHub API for pool repos only; GH Archive no longer carries t
 Shrink toward a prior so that small samples don't produce extreme scores:
 `metric_shrunk = (k·prior + n·observed) / (k + n)` with `prior = 0.5`, `k = 5`, where `n` = number of outside interactions.
 
-**Early project** = repo is younger than 120 days *or* has < 5 outside interactions. These get an **"Early project"** badge, and their health score uses only `activity`, `maintainer_response` on whatever exists, `tone` and `approachability`. Contributor stats are ignored. Some users will specifically prefer these: in a small project a contribution is more visible and gets reviewed faster.
+**Early project** = repo is younger than 120 days *and* has fewer than 1,000 stars (changed after user feedback: a 46k-star repo created last month isn't "early"), *or* has < 5 outside interactions. These get an **"Early project"** badge, and their health score uses only `activity`, `maintainer_response` on whatever exists, `tone` and `approachability`. Contributor stats are ignored. Some users will specifically prefer these: in a small project a contribution is more visible and gets reviewed faster.
 
 ### 6.4 Issue scoring (LLM, Contribute mode)
 **Don't depend on labels.** Many good issues in young repos have none. For each candidate issue, the LLM returns JSON:
@@ -127,6 +127,11 @@ Shrink toward a prior so that small samples don't produce extreme scores:
 - **Use mode:** `score = 0.6·interest + 0.25·quality + 0.15·freshness`, where `quality` = normalized log star velocity plus README completeness.
 - **Contribute mode:** `score = interest^0.7 · max(skill, stretch_floor) · health · best_issue_score`.
 - Exclude repos already seen, dismissed, or owned by the user. Diversify the top 20 with **MMR** (λ = 0.7) so the feed isn't 20 near-identical repos.
+- **Feed preferences** (Settings, added after first user feedback):
+  - **Project language:** each repo's README language is detected (script + English-stopword heuristic). Feeds and the swipe round are **English-only by default**; users can add Chinese, Japanese, Korean, Russian or other.
+  - **Platform:** repos clearly tied to one desktop OS (e.g. "menu bar app for macOS") are hidden unless it's the user's OS. Defaults to the browser's OS; libraries and cross-platform tools always show.
+  - **Discovery:** Popular / **Balanced (default)** / Hidden gems subtracts `w · min(log10(1+stars)/5, 1)` from the Use score (w = 0, 0.12, 0.3), so famous repos don't crowd out smaller ones.
+- **README preview:** clicking a card opens the repo's README in a side panel (raw CDN, cached, sanitised), with links to GitHub and the project's site.
 - Show **20 cards a day**, each with a one-line reason built from the strongest factors.
 
 ### 6.6 Feedback

@@ -13,7 +13,7 @@ export function connect(): Db {
 }
 
 const ROW_COLUMNS =
-  "id,node_id,full_name,description,homepage,primary_lang,langs,topics,license,owner_type,stars,star_days,star_counts,star_velocity_30d,push_dates,push_days_30d,commits_30d,size_kb,created_at,pushed_at,is_early,pool_door,pool_priority,review_flag,readme_path,readme_hash,readme_bytes,readme_chars,embedded_at,verified_at";
+  "id,node_id,full_name,description,homepage,primary_lang,langs,topics,license,owner_type,stars,star_days,star_counts,star_velocity_30d,push_dates,push_days_30d,commits_30d,size_kb,created_at,pushed_at,is_early,pool_door,pool_priority,review_flag,content_lang,readme_path,readme_hash,readme_bytes,readme_chars,embedded_at,verified_at";
 
 function check<T>(res: { data: T; error: { message: string } | null }, what: string): T {
   if (res.error) throw new Error(`${what}: ${res.error.message}`);

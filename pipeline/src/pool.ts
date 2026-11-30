@@ -5,7 +5,7 @@
 import {
   POOL_INCUMBENT_BONUS,
   STAR_HISTORY_DAYS,
-  isEarlyByAge,
+  isEarly,
   poolDoor,
   poolPriority,
   starVelocity30d,
@@ -41,6 +41,7 @@ export type RepoRow = {
   pool_door: "popular" | "small_alive";
   pool_priority: number;
   review_flag: string | null;
+  content_lang: string | null;
   readme_path: string | null;
   readme_hash: string | null;
   readme_bytes: number | null;
@@ -134,10 +135,11 @@ export function decide(input: {
     size_kb: s ? s.size : (e?.size_kb ?? null),
     created_at: createdAt,
     pushed_at: v.pushedAt ?? s?.pushed_at ?? e?.pushed_at ?? null,
-    is_early: isEarlyByAge(new Date(createdAt), now),
+    is_early: isEarly(new Date(createdAt), v.stars, now),
     pool_door: door,
     pool_priority: poolPriority({ stars: v.stars, pushDays30d: pushDates.length, velocity30d: velocity, readmeBytes: v.readme.bytes }),
     review_flag: junk.verdict === "unclear" ? "unclear" : null,
+    content_lang: readmeChanged ? null : (e?.content_lang ?? null),
     readme_path: v.readme.path,
     readme_hash: v.readme.oid,
     readme_bytes: v.readme.bytes,
@@ -166,7 +168,7 @@ export function upkeep(e: RepoRow, stars: number, now: Date): RepoRow | null {
     star_velocity_30d: round1(velocity),
     push_dates: pushDates,
     push_days_30d: pushDates.length,
-    is_early: isEarlyByAge(new Date(e.created_at), now),
+    is_early: isEarly(new Date(e.created_at), stars, now),
     pool_door: door,
     pool_priority: poolPriority({ stars, pushDays30d: pushDates.length, velocity30d: velocity, readmeBytes: e.readme_bytes ?? 0 }),
   };

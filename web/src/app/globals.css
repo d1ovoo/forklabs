@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@plugin "@tailwindcss/typography";
 
 /* forklabs tokens (docs/SPEC.md §11). One accent: forklabs blue, used sparingly. */
 @theme {
