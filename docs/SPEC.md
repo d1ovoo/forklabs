@@ -100,7 +100,7 @@ A repo that matches interests strongly but has `skill < 0.3` is still shown occa
 
 Signals (from the GitHub API for pool repos only; GH Archive no longer carries them, see §4):
 - `activity`: push days and merged PRs in the last 30 days.
-- `maintainer_response`: median time from an *outside* user's issue or PR to the first comment from someone with write access.
+- `maintainer_response`: median time from an *outside* user's issue or PR to the first response from someone with write access (OWNER/MEMBER/COLLABORATOR): a comment, a review, or the item being merged or closed. Bots are neither outsiders nor maintainers. Unanswered items older than 14 days count as 14 days. Measured on the latest 30 PRs and 30 issues, last 180 days; refreshed every 14 days, best-ranked repos first, 20-minute nightly budget (~1,000 repos).
 - `outside_pr_review_rate`: share of outside PRs that got a review or comment (merged *or* closed with feedback counts as engaged; ignored PRs count against).
 - `outside_pr_merge_rate`.
 - `approachability`: codebase size (smaller is easier) and how complete the README is.
@@ -110,7 +110,7 @@ Signals (from the GitHub API for pool repos only; GH Archive no longer carries t
 Shrink toward a prior so that small samples don't produce extreme scores:
 `metric_shrunk = (k·prior + n·observed) / (k + n)` with `prior = 0.5`, `k = 5`, where `n` = number of outside interactions.
 
-**Early project** = repo is younger than 120 days *and* has fewer than 1,000 stars (changed after user feedback: a 46k-star repo created last month isn't "early"), *or* has < 5 outside interactions. These get an **"Early project"** badge, and their health score uses only `activity`, `maintainer_response` on whatever exists, `tone` and `approachability`. Contributor stats are ignored. Some users will specifically prefer these: in a small project a contribution is more visible and gets reviewed faster.
+**Early project** = fewer than 1,000 stars (user feedback: a 46k-star repo created last month isn't "early") *and* either younger than 120 days *or* < 5 outside interactions. These get an **"Early project"** badge, and their health score uses only `activity`, `maintainer_response` on whatever exists, `tone` and `approachability`. Contributor stats are ignored. Some users will specifically prefer these: in a small project a contribution is more visible and gets reviewed faster.
 
 ### 6.4 Issue scoring (LLM, Contribute mode)
 **Don't depend on labels.** Many good issues in young repos have none. For each candidate issue, the LLM returns JSON:

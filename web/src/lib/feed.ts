@@ -33,6 +33,8 @@ export type FeedItem = {
   isEarly: boolean;
   pushedAt: string | null;
   why: string;
+  /** "replies in ~2d", when there are enough outside issues/PRs to say. */
+  reply?: string | null;
 };
 
 /** Feed regenerates after this long, or as soon as the user's interests change. */
@@ -119,6 +121,11 @@ export async function getUseFeed(
   const picked = [...head, ...scored.filter((r) => !head.includes(r))].slice(0, CARDS_PER_DAY);
 
   const reasons = await reasonContext(supabase, userId, (interests?.chips as string[] | undefined) ?? []);
+  const { data: health } = await supabase
+    .from("repo_health")
+    .select("repo_id, maintainer_response_h, n_outside")
+    .in("repo_id", picked.map((r) => r.id));
+  const replyOf = new Map((health ?? []).map((h) => [Number(h.repo_id), replyLabel(h.maintainer_response_h as number | null, h.n_outside as number)]));
   const items: FeedItem[] = picked.map((r) => {
     let topic: string | null = null;
     let best = TOPIC_MATCH_COSINE;
@@ -138,6 +145,7 @@ export async function getUseFeed(
       topics: r.topics.slice(0, 4),
       isEarly: r.is_early,
       pushedAt: r.pushed_at,
+      reply: replyOf.get(r.id) ?? null,
       why: whyLine({
         topic,
         tasteMatch: !!vec,
@@ -161,6 +169,15 @@ export async function getUseFeed(
     { onConflict: "user_id,mode" },
   );
   return items;
+}
+
+/** Only say how fast maintainers reply when there's enough evidence (SPEC §6.3: thin data is unknown, not bad). */
+function replyLabel(hours: number | null, nOutside: number): string | null {
+  if (hours === null || nOutside < 5) return null;
+  if (hours < 1) return "replies within an hour";
+  if (hours < 24) return `replies in ~${Math.round(hours)}h`;
+  if (hours >= 336) return "slow to reply";
+  return `replies in ~${Math.round(hours / 24)}d`;
 }
 
 async function reasonContext(supabase: Supabase, userId: string, chipIds: string[]) {

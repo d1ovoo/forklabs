@@ -54,6 +54,27 @@ export async function upsertEmbedded(db: Db, rows: (RepoRow & { embedding: numbe
   }
 }
 
+// ── health ───────────────────────────────────────────────────────────────────
+
+export async function loadHealthMeta(db: Db): Promise<Map<number, { computedAt: Date; nOutside: number }>> {
+  const out = new Map<number, { computedAt: Date; nOutside: number }>();
+  for (let from = 0; ; from += config.db.pageSize) {
+    const rows = check(
+      await db.from("repo_health").select("repo_id, computed_at, n_outside").order("repo_id").range(from, from + config.db.pageSize - 1),
+      "load health",
+    ) as { repo_id: number; computed_at: string; n_outside: number }[];
+    for (const r of rows) out.set(Number(r.repo_id), { computedAt: new Date(r.computed_at), nOutside: r.n_outside });
+    if (rows.length < config.db.pageSize) break;
+  }
+  return out;
+}
+
+export async function upsertHealth(db: Db, rows: Record<string, unknown>[]) {
+  for (const batch of chunk(rows, config.db.writeBatch)) {
+    check(await db.from("repo_health").upsert(batch, { onConflict: "repo_id" }), "upsert health");
+  }
+}
+
 // ── rejected-repo log ────────────────────────────────────────────────────────
 
 /** Ids (out of `ids`) that were turned away since `since`. */

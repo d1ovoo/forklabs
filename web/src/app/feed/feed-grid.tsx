@@ -136,6 +136,7 @@ export function FeedGrid({ initialItems, variant, now }: { initialItems: FeedIte
                 <ul className="mt-auto flex flex-wrap gap-2 pt-4" aria-label="Details">
                   {it.language && <li className="rounded-md bg-raised px-2 py-1 font-mono text-[11.5px] text-muted">{it.language}</li>}
                   <li className="rounded-md bg-raised px-2 py-1 font-mono text-[11.5px] text-muted">★ {it.stars.toLocaleString("en")}</li>
+                  {it.reply && <li className="rounded-md bg-raised px-2 py-1 font-mono text-[11.5px] text-muted">{it.reply}</li>}
                   {ago(it.pushedAt, now) && <li className="rounded-md bg-raised px-2 py-1 font-mono text-[11.5px] text-muted">{ago(it.pushedAt, now)}</li>}
                 </ul>
               </>

@@ -8,6 +8,7 @@
  *   history   GraphQL, rate-limited: non-bot push days from recent commits, best candidates first, under a time budget
  *   upkeep    star snapshot for every other pool member; push days age out
  *   pool      popular or small-and-alive, ranked by pool priority, capped
+ *   health    maintainer response, outside-PR review/merge rates, activity (SPEC §6.3), budgeted
  *   enrich    README text + language shares for new or changed READMEs
  *   embed     gte-small over name + description + topics + cleaned README
  *
@@ -16,7 +17,7 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { README_MIN_CHARS, contentLanguage, discoveryPrior, poolPriority } from "@forklabs/core";
+import { README_MIN_CHARS, computeHealth, contentLanguage, discoveryPrior, isEarly, poolPriority } from "@forklabs/core";
 import { config } from "./config";
 import * as store from "./db";
 import { syncChips } from "./chips";
@@ -24,6 +25,7 @@ import { embedTexts } from "./embed";
 import { junkCheck, readmeSaysUnmaintained, type JunkVerdict } from "./filters";
 import { graphqlPointsUsed } from "./github/client";
 import { enrichRepos } from "./github/enrich";
+import { fetchHealthInputs } from "./github/health";
 import { discoverPushedRepos, type SearchRepo } from "./github/search";
 import { fetchActivity, fetchStarCounts, screenRepos } from "./github/verify";
 import { decide, trimToCap, upkeep, type RepoRow } from "./pool";
@@ -201,8 +203,43 @@ ${e.readmeText ? cleanReadme(e.readmeText) : ""}`);
       log("lang", `read language for ${unknownLang.length} pool members`);
     }
 
+    // ── health (SPEC §6.3): best repos first, refreshed every two weeks, time-budgeted ──
+    const healthRows: Record<string, unknown>[] = [];
+    if (db) {
+      const meta = await store.loadHealthMeta(db);
+      const staleBefore = now.getTime() - config.health.refreshAfterDays * DAY_MS;
+      const due = [...keep]
+        .filter((r) => !meta.has(r.id) || meta.get(r.id)!.computedAt.getTime() < staleBefore)
+        .sort((a, b) => b.pool_priority - a.pool_priority);
+      const inputs = await fetchHealthInputs(due.map((r) => r.node_id), now, Date.now() + config.health.budgetMinutes * 60_000);
+      for (const r of due) {
+        const h = inputs.get(r.node_id);
+        if (!h) continue;
+        const res = computeHealth({ ...h, pushDays30d: r.push_days_30d, sizeKb: r.size_kb, readmeChars: r.readme_chars, now });
+        meta.set(r.id, { computedAt: now, nOutside: res.nOutside });
+        healthRows.push({
+          repo_id: r.id,
+          activity: res.activity,
+          maintainer_response_h: res.responseH,
+          outside_review_rate: res.reviewRate,
+          outside_merge_rate: res.mergeRate,
+          approachability: res.approachability,
+          n_outside: res.nOutside,
+          has_contributing: h.hasContributing,
+          good_first_issues: h.goodFirstIssues,
+          health_score: res.score,
+          computed_at: now.toISOString(),
+        });
+      }
+      // Early project: small, and young or with few outsiders so far.
+      for (const r of keep) r.is_early = isEarly(new Date(r.created_at), r.stars, now, meta.get(r.id)?.nOutside);
+      stats.health = { due: due.length, computed: healthRows.length };
+    }
+
     if (db) {
       await store.upsertRepos(db, keep);
+      // Health rows reference repos, so they go in after the pool upsert.
+      if (healthRows.length) await store.upsertHealth(db, healthRows);
       await store.deleteRepos(db, [...drop]);
       await store.recordRejections(db, rejections, now);
       await store.pruneRejections(db, new Date(now.getTime() - config.pool.recheckRejectedAfterDays * DAY_MS));

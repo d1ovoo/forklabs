@@ -34,6 +34,8 @@ export const config = {
    */
   history: { batchSize: 10, commitsToScan: 30, budgetMinutes: 60 },
   stars: { batchSize: 100, concurrency: 2 },
+  /** Project health (SPEC §6.3): heavy nested query, small sequential batches, refreshed every two weeks. */
+  health: { batchSize: 5, budgetMinutes: 20, refreshAfterDays: 14 },
   enrich: { batchSize: 20, concurrency: 3 },
   embed: { model: EMBEDDING_MODEL, dtype: "fp32" as const, batchSize: 32, inputChars: 3_000 },
   db: { pageSize: 1_000, writeBatch: 500 },

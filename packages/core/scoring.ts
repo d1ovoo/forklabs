@@ -133,9 +133,115 @@ export function discoveryPrior(r: { stars: number; hasDescription: boolean; topi
 /** A repo this popular isn't "early", however young (user feedback: a 46k-star repo got the badge). */
 export const EARLY_PROJECT_MAX_STARS = 1000;
 
-/** Early project (SPEC §6.3): young and still small. The outside-interaction part lands with health metrics. */
-export function isEarly(createdAt: Date, stars: number, now: Date): boolean {
-  return daysBetween(createdAt, now) < EARLY_PROJECT_MAX_AGE_DAYS && stars < EARLY_PROJECT_MAX_STARS;
+/**
+ * Early project (SPEC §6.3): still small, and either young or with few outside contributors so far.
+ * `nOutside` is unknown until health has been computed.
+ */
+export function isEarly(createdAt: Date, stars: number, now: Date, nOutside?: number): boolean {
+  if (stars >= EARLY_PROJECT_MAX_STARS) return false;
+  return daysBetween(createdAt, now) < EARLY_PROJECT_MAX_AGE_DAYS || (nOutside !== undefined && nOutside < EARLY_PROJECT_MIN_OUTSIDE_INTERACTIONS);
+}
+
+// ── §6.3: project health ─────────────────────────────────────────────────────
+
+/** GitHub author associations that mean "can merge": their replies count as the maintainer's. */
+export const MAINTAINER_ASSOCIATIONS: ReadonlySet<string> = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+/** Outside issues/PRs older than this are considered. */
+export const HEALTH_LOOKBACK_DAYS = 180;
+/** An outside item with no maintainer reply after this many hours counts as unanswered (at this value). */
+export const RESPONSE_UNANSWERED_H = 336;
+/** Outside PRs younger than this aren't judged on review yet. */
+export const REVIEW_GRACE_DAYS = 7;
+export const HEALTH_WEIGHTS = { activity: 0.25, response: 0.3, review: 0.2, merge: 0.15, approachability: 0.1 } as const;
+/** Bonus only: never a penalty when missing (SPEC §6.3). */
+export const HEALTH_BONUS = { contributing: 0.03, goodFirstIssues: 0.03 } as const;
+
+export type HealthItem = {
+  kind: "pr" | "issue";
+  outside: boolean;
+  createdAt: Date;
+  firstMaintainerReplyAt: Date | null;
+  merged: boolean;
+  closed: boolean;
+};
+
+/** metric_shrunk = (k·prior + n·observed) / (k + n). n = 0 or a null observation gives the prior. */
+export function shrink(observed: number | null, n: number): number {
+  if (observed === null || n <= 0) return HEALTH_PRIOR;
+  return (HEALTH_PRIOR_STRENGTH * HEALTH_PRIOR + n * observed) / (HEALTH_PRIOR_STRENGTH + n);
+}
+
+const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+};
+
+/** 1 for an instant reply, 0 for two weeks or more, log-scaled in between. */
+export function responseScore(hours: number): number {
+  return 1 - Math.min(Math.log1p(Math.max(hours, 0)) / Math.log1p(RESPONSE_UNANSWERED_H), 1);
+}
+
+export type Health = {
+  activity: number;
+  responseH: number | null;
+  reviewRate: number | null;
+  mergeRate: number | null;
+  approachability: number;
+  nOutside: number;
+  score: number;
+};
+
+export function computeHealth(input: {
+  items: readonly HealthItem[];
+  pushDays30d: number;
+  mergedPrs30d: number;
+  sizeKb: number | null;
+  readmeChars: number | null;
+  hasContributing: boolean;
+  goodFirstIssues: number;
+  now: Date;
+}): Health {
+  const { now } = input;
+  const since = now.getTime() - HEALTH_LOOKBACK_DAYS * DAY_MS;
+  const outside = input.items.filter((i) => i.outside && i.createdAt.getTime() >= since);
+
+  // Response: answered items at their delay; unanswered ones only once they're old enough to judge.
+  const delays: number[] = [];
+  for (const i of outside) {
+    if (i.firstMaintainerReplyAt) delays.push((i.firstMaintainerReplyAt.getTime() - i.createdAt.getTime()) / 3_600_000);
+    else if (now.getTime() - i.createdAt.getTime() > RESPONSE_UNANSWERED_H * 3_600_000) delays.push(RESPONSE_UNANSWERED_H);
+  }
+  const responseH = median(delays);
+
+  const prs = outside.filter((i) => i.kind === "pr");
+  const judged = prs.filter((p) => p.merged || p.closed || now.getTime() - p.createdAt.getTime() > REVIEW_GRACE_DAYS * DAY_MS);
+  const reviewRate = judged.length ? judged.filter((p) => p.merged || p.firstMaintainerReplyAt).length / judged.length : null;
+  const finished = prs.filter((p) => p.merged || p.closed);
+  const mergeRate = finished.length ? finished.filter((p) => p.merged).length / finished.length : null;
+
+  const activity = 0.5 * Math.min(input.pushDays30d / 20, 1) + 0.5 * Math.min(input.mergedPrs30d / 10, 1);
+  const size = input.sizeKb === null ? 0.5 : 1 - Math.min(Math.log10(1 + input.sizeKb) / 6, 1);
+  const approachability = 0.5 * size + 0.5 * Math.min((input.readmeChars ?? 0) / README_COMPLETE_CHARS, 1);
+
+  const response = shrink(responseH === null ? null : responseScore(responseH), delays.length);
+  const nOutside = outside.length;
+  let score: number;
+  if (nOutside < EARLY_PROJECT_MIN_OUTSIDE_INTERACTIONS) {
+    // Early project: contributor stats would be noise, so they're left out (SPEC §6.3).
+    score = (activity + response + approachability) / 3;
+  } else {
+    const w = HEALTH_WEIGHTS;
+    score =
+      w.activity * activity +
+      w.response * response +
+      w.review * shrink(reviewRate, judged.length) +
+      w.merge * shrink(mergeRate, finished.length) +
+      w.approachability * approachability;
+  }
+  score += (input.hasContributing ? HEALTH_BONUS.contributing : 0) + (input.goodFirstIssues > 0 ? HEALTH_BONUS.goodFirstIssues : 0);
+  return { activity, responseH, reviewRate, mergeRate, approachability, nOutside, score: Math.min(1, Math.max(0, score)) };
 }
 
 /** Age-only test, for the discovery prior (a young repo with many stars still deserves a quick look). */
