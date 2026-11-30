@@ -411,6 +411,61 @@ export function popularityPenalty(stars: number, discovery: Discovery): number {
   return DISCOVERY_PENALTY[discovery] * Math.min(Math.log10(1 + Math.max(stars, 0)) / 5, 1);
 }
 
+// ── §6.4: issues ─────────────────────────────────────────────────────────────
+
+/** issue_score = mean(scope_small, clarity, 6 − codebase_knowledge_needed) / 5, scope_small = 6 − scope. */
+export function issueScore(i: { scope: number; clarity: number; knowledgeNeeded: number }): number {
+  return ((6 - i.scope) + i.clarity + (6 - i.knowledgeNeeded)) / 3 / 5;
+}
+
+/** Issues at the user's level (knowledge within this of their max) rank slightly above easier ones. */
+export const LEVEL_FIT_BONUS = 0.08;
+
+/** The user's level for an issue: its first skill the user has, else the repo's main language. Null = none. */
+export function levelForIssue(
+  issueSkills: readonly string[],
+  repoLanguage: string | null,
+  userLevels: ReadonlyMap<string, SkillLevel>,
+): SkillLevel | null {
+  for (const s of issueSkills) {
+    const l = userLevels.get(s.toLowerCase());
+    if (l) return l;
+  }
+  return repoLanguage ? (userLevels.get(repoLanguage.toLowerCase()) ?? null) : null;
+}
+
+/** Whether an issue fits the level, and its rank among the visible ones (null = hidden). */
+export function rankIssue(score: number, knowledgeNeeded: number, level: SkillLevel | null): number | null {
+  const max = LEVEL_MAX_KNOWLEDGE[level ?? 1];
+  if (knowledgeNeeded > max) return null;
+  return score + (knowledgeNeeded >= max - 1 ? LEVEL_FIT_BONUS : 0);
+}
+
+// ── §6.2 + §6.5: Contribute mode ─────────────────────────────────────────────
+
+/** Repos the user can barely write in still show now and then, labelled Stretch. */
+export const STRETCH_FLOOR = 0.15;
+
+/** skill = Σ share(lang in repo) · s(lang); s = 1 confirmed, 0.5 learning, 0 otherwise. */
+export function skillMatch(
+  repoLangs: Record<string, number> | null,
+  primary: string | null,
+  userSkills: ReadonlyMap<string, "confirmed" | "learning">,
+): number {
+  const shares = repoLangs && Object.keys(repoLangs).length ? repoLangs : primary ? { [primary]: 1 } : {};
+  let total = 0;
+  for (const [lang, share] of Object.entries(shares)) {
+    const kind = userSkills.get(lang.toLowerCase());
+    total += share * (kind === "confirmed" ? SKILL_MATCH.confirmed : kind === "learning" ? SKILL_MATCH.learning : SKILL_MATCH.none);
+  }
+  return Math.min(1, total);
+}
+
+/** score = interest^0.7 · max(skill, stretch_floor) · health · best_issue_score */
+export function contributeScore(p: { interest: number; skill: number; health: number; bestIssue: number }): number {
+  return Math.pow(Math.max(p.interest, 0), CONTRIBUTE_INTEREST_EXPONENT) * Math.max(p.skill, STRETCH_FLOOR) * p.health * p.bestIssue;
+}
+
 /** score = 0.6·interest + 0.25·quality + 0.15·freshness */
 export function useModeScore(parts: { interest: number; quality: number; freshness: number }): number {
   const w = USE_MODE_WEIGHTS;

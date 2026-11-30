@@ -36,6 +36,18 @@ export const config = {
   stars: { batchSize: 100, concurrency: 2 },
   /** Project health (SPEC §6.3): heavy nested query, small sequential batches, refreshed every two weeks. */
   health: { batchSize: 5, budgetMinutes: 20, refreshAfterDays: 14 },
+  /** Groq free tier: ~200K tokens/day is the real limit (SPEC §8). Keep headroom. */
+  llm: { dailyTokenBudget: 150_000, tokensPerMinute: 5_000, maxOutputTokens: 1_600 },
+  /** Contribute mode issues (SPEC §6.4). */
+  issues: {
+    /** Each Contribute/Both user's nearest repos get their issues looked at. */
+    reposPerUser: 60,
+    reposPerCall: 5,
+    issuesPerRepo: 8,
+    scoreBatch: 8,
+    bodyChars: 800,
+    fetchBudgetMinutes: 10,
+  },
   enrich: { batchSize: 20, concurrency: 3 },
   embed: { model: EMBEDDING_MODEL, dtype: "fp32" as const, batchSize: 32, inputChars: 3_000 },
   db: { pageSize: 1_000, writeBatch: 500 },

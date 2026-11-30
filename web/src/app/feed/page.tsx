@@ -7,7 +7,7 @@ import { headers } from "next/headers";
 import { MODE_COPY, platformFromUserAgent, type Discovery, type Mode, type Platform } from "@forklabs/core";
 import { Logo } from "@/components/logo";
 import { getCurrentUser } from "@/lib/auth";
-import { getSaved, getUseFeed } from "@/lib/feed";
+import { getFeed, getSaved } from "@/lib/feed";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/auth/actions";
 import { FeedGrid } from "./feed-grid";
@@ -66,8 +66,8 @@ async function Feed({ searchParams }: { searchParams: PageProps<"/feed">["search
     platforms: (profile.platforms as Platform[] | null) ?? (browserOs ? [browserOs] : null),
     discovery: ((profile.discovery as Discovery | null) ?? "balanced") as Discovery,
   };
-  const items = saved ? await getSaved(supabase, user.id) : await getUseFeed(supabase, user.id, user.githubLogin, prefs);
   const mode = profile.mode as Mode;
+  const items = saved ? await getSaved(supabase, user.id) : await getFeed(supabase, user.id, user.githubLogin, mode, prefs);
 
   return (
     <>
@@ -81,14 +81,8 @@ async function Feed({ searchParams }: { searchParams: PageProps<"/feed">["search
           <Link href="/feed?tab=saved" aria-current={saved ? "page" : undefined} className={`rounded-full px-4 py-1.5 ${saved ? "bg-raised text-fg" : "text-muted hover:text-fg"}`}>Saved</Link>
         </nav>
       </div>
-      {mode !== "use" && !saved && (
-        <p className="mt-5 rounded-lg border border-line bg-surface px-4 py-3 text-sm text-muted">
-          Contribute picks, with specific issues at your level, arrive once issue scoring is live. Until then
-          you&apos;re seeing repos to use.
-        </p>
-      )}
       {/* key: switching tabs must remount, or the grid keeps the previous tab's list */}
-      <FeedGrid key={saved ? "saved" : "today"} initialItems={items} variant={saved ? "saved" : "today"} now={new Date().getTime()} />
+      <FeedGrid key={saved ? "saved" : "today"} initialItems={items} variant={saved ? "saved" : "today"} mode={mode} now={new Date().getTime()} />
     </>
   );
 }

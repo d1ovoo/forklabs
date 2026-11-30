@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState, useTransition } from "react";
+import type { Mode } from "@forklabs/core";
 import type { FeedItem } from "@/lib/feed";
 import { recordDismissReason, recordFeedback, removeSaved, type DismissReason } from "./actions";
 import { ReadmePanel } from "./readme-panel";
@@ -22,7 +23,7 @@ function ago(iso: string | null, now: number) {
   return `active ${Math.floor(days / 30)} mo ago`;
 }
 
-export function FeedGrid({ initialItems, variant, now }: { initialItems: FeedItem[]; variant: "today" | "saved"; now: number }) {
+export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: FeedItem[]; variant: "today" | "saved"; mode: Mode; now: number }) {
   const [items, setItems] = useState(initialItems);
   const [saved, setSaved] = useState<Set<number>>(new Set(variant === "saved" ? initialItems.map((i) => i.id) : []));
   const [askWhy, setAskWhy] = useState<number | null>(null);
@@ -70,7 +71,9 @@ export function FeedGrid({ initialItems, variant, now }: { initialItems: FeedIte
             ? "Save repos from Today and they'll wait for you here."
             : initialItems.length
               ? "New picks arrive tomorrow, shaped by what you saved and skipped."
-              : "The repo pool fills up overnight. Check back tomorrow and your feed will be ready."}
+              : mode === "contribute"
+                ? "Issues in repos near your interests are scored overnight. Check back tomorrow for your first issues."
+                : "The repo pool fills up overnight. Check back tomorrow and your feed will be ready."}
         </p>
       </div>
     );
@@ -109,7 +112,15 @@ export function FeedGrid({ initialItems, variant, now }: { initialItems: FeedIte
                         <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><path d="M6 3H3v10h10v-3M9 3h4v4M13 3L7 9" /></svg>
                       </a>
                     </div>
-                    {it.isEarly && <span className="kicker mt-2 inline-block rounded-full border border-line-strong px-2 py-0.5 text-[10px] text-muted">Early project</span>}
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {mode === "both" && variant === "today" && (
+                        <span className={`kicker rounded-full px-2 py-0.5 text-[10px] ${it.kind === "contribute" ? "bg-accent/15 text-accent" : "border border-line-strong text-muted"}`}>
+                          {it.kind === "contribute" ? "Contribute" : "Use"}
+                        </span>
+                      )}
+                      {it.stretch && <span className="kicker rounded-full border border-accent/50 px-2 py-0.5 text-[10px] text-accent">Stretch</span>}
+                      {it.isEarly && <span className="kicker rounded-full border border-line-strong px-2 py-0.5 text-[10px] text-muted">Early project</span>}
+                    </div>
                   </div>
                   <div className="flex shrink-0 gap-1.5">
                     <button
@@ -133,6 +144,29 @@ export function FeedGrid({ initialItems, variant, now }: { initialItems: FeedIte
                   <span className="kicker mt-2 block text-[10.5px] text-muted">Read the README</span>
                 </button>
                 {it.why && <p className="mt-3 text-sm leading-relaxed text-accent">{it.why}</p>}
+                {it.issues && it.issues.length > 0 && (
+                  <div className="mt-4 rounded-md border border-line bg-ink/70 font-mono text-[12px]">
+                    <p className="border-b border-line px-3 py-2 text-[10.5px] tracking-[0.08em] text-muted uppercase">Issues at your level</p>
+                    <ul>
+                      {it.issues.map((iss) => (
+                        <li key={iss.number} className="border-b border-line last:border-b-0">
+                          <a href={iss.url} target="_blank" rel="noopener noreferrer" className="block px-3 py-2.5 hover:bg-raised">
+                            <span className="flex items-center gap-3">
+                              <span className="w-10 shrink-0 text-muted">#{iss.number}</span>
+                              <span className="min-w-0 flex-1 truncate text-fg/90">{iss.title}</span>
+                              <span className="flex shrink-0 gap-[3px]" role="img" aria-label={`Difficulty ${iss.knowledge} of 5`}>
+                                {[1, 2, 3, 4, 5].map((n) => (
+                                  <span key={n} className={`h-[7px] w-[7px] ${n <= iss.knowledge ? "bg-accent" : "border border-line-strong"}`} />
+                                ))}
+                              </span>
+                            </span>
+                            {iss.summary && <span className="mt-1 block pl-[3.25rem] font-sans text-[12.5px] leading-snug text-muted">{iss.summary}</span>}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 <ul className="mt-auto flex flex-wrap gap-2 pt-4" aria-label="Details">
                   {it.language && <li className="rounded-md bg-raised px-2 py-1 font-mono text-[11.5px] text-muted">{it.language}</li>}
                   <li className="rounded-md bg-raised px-2 py-1 font-mono text-[11.5px] text-muted">★ {it.stars.toLocaleString("en")}</li>

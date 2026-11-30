@@ -8,6 +8,7 @@
  *   history   GraphQL, rate-limited: non-bot push days from recent commits, best candidates first, under a time budget
  *   upkeep    star snapshot for every other pool member; push days age out
  *   pool      popular or small-and-alive, ranked by pool priority, capped
+ *   issues    Contribute users' nearest repos: open issues, LLM-scored when new or changed (Groq)
  *   health    maintainer response, outside-PR review/merge rates, activity (SPEC §6.3), budgeted
  *   enrich    README text + language shares for new or changed READMEs
  *   embed     gte-small over name + description + topics + cleaned README
@@ -26,6 +27,8 @@ import { junkCheck, readmeSaysUnmaintained, type JunkVerdict } from "./filters";
 import { graphqlPointsUsed } from "./github/client";
 import { enrichRepos } from "./github/enrich";
 import { fetchHealthInputs } from "./github/health";
+import { runIssueStage } from "./issues";
+import { createLlm } from "./llm";
 import { discoverPushedRepos, type SearchRepo } from "./github/search";
 import { fetchActivity, fetchStarCounts, screenRepos } from "./github/verify";
 import { decide, trimToCap, upkeep, type RepoRow } from "./pool";
@@ -240,6 +243,9 @@ ${e.readmeText ? cleanReadme(e.readmeText) : ""}`);
       await store.upsertRepos(db, keep);
       // Health rows reference repos, so they go in after the pool upsert.
       if (healthRows.length) await store.upsertHealth(db, healthRows);
+
+      // Issues for Contribute users (LLM-scored; skipped without GROQ_API_KEY).
+      stats.issues = await runIssueStage(db, await createLlm(), new Map(keep.map((r) => [r.id, r.node_id])), now);
       await store.deleteRepos(db, [...drop]);
       await store.recordRejections(db, rejections, now);
       await store.pruneRejections(db, new Date(now.getTime() - config.pool.recheckRejectedAfterDays * DAY_MS));

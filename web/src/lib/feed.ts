@@ -1,30 +1,42 @@
 import "server-only";
 import {
   CARDS_PER_DAY,
+  HEALTH_PRIOR,
   MMR_DIVERSIFY_TOP,
+  STRETCH_SKILL_THRESHOLD,
   TOPIC_CHIPS,
   TOPIC_MATCH_COSINE,
+  contributeScore,
   cosine,
   freshnessScore,
   fromPgVector,
   interestScore,
+  levelForIssue,
   mmr,
   platformHint,
   popularityPenalty,
   qualityScore,
+  rankIssue,
+  skillMatch,
   useModeScore,
   whyLine,
+  type Discovery,
+  type Mode,
+  type Platform,
+  type SkillLevel,
 } from "@forklabs/core";
 import type { createClient } from "@/lib/supabase/server";
-import type { Discovery, Platform } from "@forklabs/core";
 
 /** Feed preferences (Settings). platforms null = use the browser's OS. */
 export type FeedPrefs = { contentLangs: string[]; platforms: Platform[] | null; discovery: Discovery };
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
+export type FeedIssue = { number: number; title: string; url: string; summary: string | null; knowledge: number };
+
 export type FeedItem = {
   id: number;
+  kind: "use" | "contribute";
   fullName: string;
   description: string | null;
   language: string | null;
@@ -35,18 +47,26 @@ export type FeedItem = {
   why: string;
   /** "replies in ~2d", when there are enough outside issues/PRs to say. */
   reply?: string | null;
+  /** Contribute: the user writes little of this repo's language (SPEC §6.2). */
+  stretch?: boolean;
+  /** Contribute: the best issues at the user's level. */
+  issues?: FeedIssue[];
 };
 
 /** Feed regenerates after this long, or as soon as the user's interests change. */
 const FEED_TTL_MS = 20 * 60 * 60 * 1000;
 const CANDIDATES = 200;
 const SHOWN_MEMORY = 2000;
+/** Stretch cards show "occasionally": at most this many a day. */
+const MAX_STRETCH = 3;
+const ISSUES_PER_CARD = 3;
 
 type Candidate = {
   id: number;
   full_name: string;
   description: string | null;
   primary_lang: string | null;
+  langs: Record<string, number> | null;
   topics: string[];
   stars: number;
   star_velocity_30d: number | null;
@@ -56,20 +76,32 @@ type Candidate = {
   embedding: number[];
 };
 
+type Ctx = {
+  supabase: Supabase;
+  userId: string;
+  githubLogin: string | null;
+  prefs: FeedPrefs;
+  vec: number[] | null;
+  chipIds: string[];
+  exclude: number[];
+  now: Date;
+};
+
 /**
- * Today's Use-mode feed (SPEC §6.5): nearest pool repos to the interest vector, ranked by
- * 0.6·interest + 0.25·quality + 0.15·freshness, top diversified with MMR, 20 cards, each with
- * a reason. Cached per day in feed_cache. Repos the user saved or dismissed never show again.
+ * Today's feed for a mode (SPEC §6.5), cached per day in feed_cache so the cards stay put.
+ * Use: 0.6·interest + 0.25·quality + 0.15·freshness. Contribute: interest^0.7 · skill · health · best issue.
+ * Both: half of each, interleaved and labelled. Saved/dismissed repos and already-shown ones never return.
  */
-export async function getUseFeed(
+export async function getFeed(
   supabase: Supabase,
   userId: string,
   githubLogin: string | null,
+  mode: Mode,
   prefs: FeedPrefs,
 ): Promise<FeedItem[]> {
   const [{ data: interests }, { data: cache }, { data: feedback }] = await Promise.all([
     supabase.from("user_interests").select("interest_vec, chips, updated_at").eq("user_id", userId).maybeSingle(),
-    supabase.from("feed_cache").select("items, shown_ids, generated_at").eq("user_id", userId).eq("mode", "use").maybeSingle(),
+    supabase.from("feed_cache").select("items, shown_ids, generated_at").eq("user_id", userId).eq("mode", mode).maybeSingle(),
     supabase.from("feedback").select("repo_id").eq("user_id", userId),
   ]);
   const acted = new Set((feedback ?? []).map((f) => Number(f.repo_id)));
@@ -80,53 +112,180 @@ export async function getUseFeed(
     (!interests?.updated_at || new Date(cache.generated_at) >= new Date(interests.updated_at));
   if (fresh) return (cache.items as FeedItem[]).filter((it) => !acted.has(it.id));
 
-  const vec = fromPgVector(interests?.interest_vec ?? null);
   const shown: number[] = ((cache?.shown_ids as number[] | undefined) ?? []).map(Number);
-  const exclude = [...new Set([...acted, ...shown])];
+  const ctx: Ctx = {
+    supabase,
+    userId,
+    githubLogin,
+    prefs,
+    vec: fromPgVector(interests?.interest_vec ?? null),
+    chipIds: (interests?.chips as string[] | undefined) ?? [],
+    exclude: [...new Set([...acted, ...shown])],
+    now: new Date(),
+  };
 
-  const { data: rows, error } = await supabase.rpc("feed_candidates", {
-    query: vec ? `[${vec.join(",")}]` : null,
+  let items: FeedItem[];
+  if (mode === "use") items = await buildUse(ctx, CARDS_PER_DAY);
+  else if (mode === "contribute") items = await buildContribute(ctx, CARDS_PER_DAY);
+  else {
+    const half = Math.ceil(CARDS_PER_DAY / 2);
+    const contribute = await buildContribute(ctx, half);
+    const use = await buildUse({ ...ctx, exclude: [...ctx.exclude, ...contribute.map((c) => c.id)] }, CARDS_PER_DAY - contribute.length);
+    items = [];
+    for (let k = 0; items.length < CARDS_PER_DAY && (k < use.length || k < contribute.length); k++) {
+      if (contribute[k]) items.push(contribute[k]!);
+      if (use[k]) items.push(use[k]!);
+    }
+  }
+
+  await supabase.from("feed_cache").upsert(
+    {
+      user_id: userId,
+      mode,
+      items,
+      shown_ids: [...shown, ...items.map((i) => i.id)].slice(-SHOWN_MEMORY),
+      generated_at: ctx.now.toISOString(),
+    },
+    { onConflict: "user_id,mode" },
+  );
+  return items;
+}
+
+/** Nearest pool repos to the interest vector, minus the user's own and other-platform apps. */
+async function candidates(ctx: Ctx): Promise<Candidate[]> {
+  const { data: rows, error } = await ctx.supabase.rpc("feed_candidates", {
+    query: ctx.vec ? `[${ctx.vec.join(",")}]` : null,
     match_count: CANDIDATES,
-    exclude,
-    content_langs: prefs.contentLangs.length ? prefs.contentLangs : null,
+    exclude: ctx.exclude,
+    content_langs: ctx.prefs.contentLangs.length ? ctx.prefs.contentLangs : null,
   });
   if (error) throw new Error(`feed candidates: ${error.message}`);
-
-  const own = githubLogin ? `${githubLogin.toLowerCase()}/` : null;
-  const now = new Date();
-  const candidates = ((rows ?? []) as (Omit<Candidate, "embedding"> & { embedding: string })[])
+  const own = ctx.githubLogin ? `${ctx.githubLogin.toLowerCase()}/` : null;
+  return ((rows ?? []) as (Omit<Candidate, "embedding"> & { embedding: string })[])
     .map((r) => ({ ...r, embedding: fromPgVector(r.embedding) ?? [] }))
     .filter((r) => !own || !r.full_name.toLowerCase().startsWith(own))
-    // Don't recommend a macOS-only app to someone on Windows (and so on).
     .filter((r) => {
-      if (!prefs.platforms) return true;
+      if (!ctx.prefs.platforms) return true;
       const only = platformHint({ description: r.description, topics: r.topics });
-      return !only || prefs.platforms.includes(only);
+      return !only || ctx.prefs.platforms.includes(only);
     });
+}
 
-  const scored = candidates
-    .map((r) => {
-      const interest = vec ? interestScore(cosine(vec, r.embedding)) : 0.5;
-      const score = useModeScore({
-        interest,
+const interestOf = (ctx: Ctx, r: Candidate) => (ctx.vec ? interestScore(cosine(ctx.vec, r.embedding)) : 0.5);
+
+function pick<T extends Candidate & { score: number }>(scored: T[], n: number): T[] {
+  const sorted = [...scored].sort((a, b) => b.score - a.score);
+  const head = mmr(sorted.slice(0, MMR_DIVERSIFY_TOP * 3), (r) => r.score, Math.min(MMR_DIVERSIFY_TOP, n));
+  return [...head, ...sorted.filter((r) => !head.includes(r))].slice(0, n);
+}
+
+async function buildUse(ctx: Ctx, n: number): Promise<FeedItem[]> {
+  if (n <= 0) return [];
+  const scored = (await candidates(ctx)).map((r) => ({
+    ...r,
+    score:
+      useModeScore({
+        interest: interestOf(ctx, r),
         quality: qualityScore({ velocity30d: r.star_velocity_30d, readmeChars: r.readme_chars }),
-        freshness: freshnessScore(r.pushed_at ? new Date(r.pushed_at) : null, now),
-      });
-      return { ...r, score: score - popularityPenalty(r.stars, prefs.discovery) };
-    })
-    .sort((a, b) => b.score - a.score);
+        freshness: freshnessScore(r.pushed_at ? new Date(r.pushed_at) : null, ctx.now),
+      }) - popularityPenalty(r.stars, ctx.prefs.discovery),
+  }));
+  return decorate(ctx, pick(scored, n), "use");
+}
 
-  // Diversify the head of the ranking, then fill up to today's count.
-  const head = mmr(scored.slice(0, MMR_DIVERSIFY_TOP * 3), (r) => r.score, MMR_DIVERSIFY_TOP);
-  const picked = [...head, ...scored.filter((r) => !head.includes(r))].slice(0, CARDS_PER_DAY);
+async function buildContribute(ctx: Ctx, n: number): Promise<FeedItem[]> {
+  if (n <= 0) return [];
+  const pool = await candidates(ctx);
+  const ids = pool.map((r) => r.id);
+  const [{ data: issueRows }, { data: healthRows }, skills] = await Promise.all([
+    ctx.supabase
+      .from("issues")
+      .select("repo_id, number, title, url, summary, skills, knowledge_needed, issue_score")
+      .in("repo_id", ids)
+      .eq("is_actionable", true)
+      .not("issue_score", "is", null),
+    ctx.supabase.from("repo_health").select("repo_id, health_score").in("repo_id", ids),
+    userSkills(ctx),
+  ]);
+  const health = new Map((healthRows ?? []).map((h) => [Number(h.repo_id), Number(h.health_score)]));
+  const issuesByRepo = new Map<number, NonNullable<typeof issueRows>>();
+  for (const i of issueRows ?? []) issuesByRepo.set(Number(i.repo_id), [...(issuesByRepo.get(Number(i.repo_id)) ?? []), i]);
 
-  const reasons = await reasonContext(supabase, userId, (interests?.chips as string[] | undefined) ?? []);
-  const { data: health } = await supabase
-    .from("repo_health")
-    .select("repo_id, maintainer_response_h, n_outside")
-    .in("repo_id", picked.map((r) => r.id));
+  const scored = [];
+  for (const r of pool) {
+    // Only issues at or below the user's level in that skill (SPEC §6.4).
+    const visible = (issuesByRepo.get(r.id) ?? [])
+      .map((i) => {
+        const level = levelForIssue((i.skills as string[]) ?? [], r.primary_lang, skills.levels);
+        return { i, rank: rankIssue(Number(i.issue_score), Number(i.knowledge_needed), level) };
+      })
+      .filter((x): x is { i: (typeof x)["i"]; rank: number } => x.rank !== null)
+      .sort((a, b) => b.rank - a.rank);
+    if (!visible.length) continue;
+    const skill = skillMatch(r.langs, r.primary_lang, skills.kinds);
+    const score =
+      contributeScore({
+        interest: interestOf(ctx, r),
+        skill,
+        health: health.get(r.id) ?? HEALTH_PRIOR,
+        bestIssue: Math.min(1, visible[0]!.rank),
+      }) * (1 - popularityPenalty(r.stars, ctx.prefs.discovery));
+    scored.push({
+      ...r,
+      score,
+      stretch: skill < STRETCH_SKILL_THRESHOLD,
+      issues: visible.slice(0, ISSUES_PER_CARD).map(({ i }) => ({
+        number: Number(i.number),
+        title: String(i.title),
+        url: String(i.url),
+        summary: (i.summary as string | null) ?? null,
+        knowledge: Number(i.knowledge_needed),
+      })),
+    });
+  }
+
+  // Stretch cards only now and then.
+  const picked = pick(scored, scored.length);
+  const out: typeof picked = [];
+  let stretch = 0;
+  for (const r of picked) {
+    if (out.length >= n) break;
+    if (r.stretch && stretch >= MAX_STRETCH) continue;
+    if (r.stretch) stretch++;
+    out.push(r);
+  }
+  const items = await decorate(ctx, out, "contribute");
+  return items.map((it, k) => ({ ...it, stretch: out[k]!.stretch, issues: out[k]!.issues }));
+}
+
+async function userSkills(ctx: Ctx) {
+  const [{ data: levels }, { data: stack }] = await Promise.all([
+    ctx.supabase.from("user_skill_levels").select("skill, level, kind").eq("user_id", ctx.userId),
+    ctx.supabase.from("user_skills").select("detected_stack").eq("user_id", ctx.userId).maybeSingle(),
+  ]);
+  const kinds = new Map<string, "confirmed" | "learning">();
+  const lv = new Map<string, SkillLevel>();
+  for (const l of levels ?? []) {
+    kinds.set(String(l.skill).toLowerCase(), l.kind as "confirmed" | "learning");
+    lv.set(String(l.skill).toLowerCase(), (l.kind === "learning" ? 1 : l.level) as SkillLevel);
+  }
+  // Skipped the skills step: detected languages count, at Learning (never over-promise).
+  if (!kinds.size) for (const k of Object.keys((stack?.detected_stack as Record<string, number> | undefined) ?? {})) {
+    kinds.set(k.toLowerCase(), "confirmed");
+    lv.set(k.toLowerCase(), 1);
+  }
+  return { kinds, levels: lv };
+}
+
+/** Reason line, reply chip and display fields. */
+async function decorate(ctx: Ctx, picked: Candidate[], kind: "use" | "contribute"): Promise<FeedItem[]> {
+  if (!picked.length) return [];
+  const [reasons, { data: health }] = await Promise.all([
+    reasonContext(ctx.supabase, ctx.userId, ctx.chipIds),
+    ctx.supabase.from("repo_health").select("repo_id, maintainer_response_h, n_outside").in("repo_id", picked.map((r) => r.id)),
+  ]);
   const replyOf = new Map((health ?? []).map((h) => [Number(h.repo_id), replyLabel(h.maintainer_response_h as number | null, h.n_outside as number)]));
-  const items: FeedItem[] = picked.map((r) => {
+  return picked.map((r) => {
     let topic: string | null = null;
     let best = TOPIC_MATCH_COSINE;
     for (const c of reasons.chips) {
@@ -138,6 +297,7 @@ export async function getUseFeed(
     }
     return {
       id: r.id,
+      kind,
       fullName: r.full_name,
       description: r.description,
       language: r.primary_lang,
@@ -148,27 +308,15 @@ export async function getUseFeed(
       reply: replyOf.get(r.id) ?? null,
       why: whyLine({
         topic,
-        tasteMatch: !!vec,
+        tasteMatch: !!ctx.vec,
         language: r.primary_lang,
         writesLanguage: !!r.primary_lang && reasons.languages.has(r.primary_lang.toLowerCase()),
         pushedAt: r.pushed_at ? new Date(r.pushed_at) : null,
         velocity30d: r.star_velocity_30d,
-        now,
+        now: ctx.now,
       }),
     };
   });
-
-  await supabase.from("feed_cache").upsert(
-    {
-      user_id: userId,
-      mode: "use",
-      items,
-      shown_ids: [...shown, ...items.map((i) => i.id)].slice(-SHOWN_MEMORY),
-      generated_at: now.toISOString(),
-    },
-    { onConflict: "user_id,mode" },
-  );
-  return items;
 }
 
 /** Only say how fast maintainers reply when there's enough evidence (SPEC §6.3: thin data is unknown, not bad). */
@@ -219,6 +367,7 @@ export async function getSaved(supabase: Supabase, userId: string): Promise<Feed
     .filter((r): r is NonNullable<typeof r> => !!r)
     .map((r) => ({
       id: Number(r.id),
+      kind: "use" as const,
       fullName: r.full_name,
       description: r.description,
       language: r.primary_lang,
