@@ -27,7 +27,8 @@ A website that recommends GitHub projects to **use** or to **contribute to**. It
 Follow `docs/SPEC.md` §11. Accent colour is terminal green `#3DDC97`. Reference screenshots are in `docs/design-refs/`: take the style from them, but don't copy any one of them. Use the frontend-design skill if it's available.
 
 ## Free-tier limits to respect (check `docs/SPEC.md` §8)
-- Supabase Free: 500 MB database. Store aggregates, never raw GH Archive events. Keep the candidate pool capped.
+- Supabase Free: 500 MB database. Store aggregates, never raw event data. Keep the candidate pool capped.
+- GitHub API: GraphQL server time is rate-limited separately from points. Commit history is the expensive call (~0.2 s per repo); keep it budgeted (see `docs/SPEC.md` §5).
 - Vercel Hobby: functions are short, and cron jobs run at most once a day. No heavy work in API routes.
 - Groq free: about 1,000 requests and about 200K tokens per day, per model. Batch issues into one call, cache results, and never re-score an issue that hasn't changed.
 

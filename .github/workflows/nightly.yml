@@ -1,0 +1,52 @@
+name: nightly
+
+# Pipeline v0 (docs/SPEC.md §9 step 2) is run by hand. The daily schedule is added in step 7.
+on:
+  workflow_dispatch:
+    inputs:
+      lookback_hours:
+        description: "Discovery window when there's no previous successful run (hours)"
+        default: "24"
+      history_minutes:
+        description: "Time budget for commit-history checks (minutes)"
+        default: "60"
+      max_embed:
+        description: "Cap on embeddings this run (blank = no cap)"
+        default: ""
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      SUPABASE_URL: https://zgpiqmtkbsaasnimrvlb.supabase.co
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      GH_PAT: ${{ secrets.GH_PAT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter "pipeline..."
+
+      - name: Cache embedding model
+        uses: actions/cache@v4
+        with:
+          path: pipeline/.cache/models
+          key: gte-small-fp32-v1
+
+      - name: Run pipeline
+        env:
+          LOOKBACK: ${{ inputs.lookback_hours }}
+          HISTORY_MINUTES: ${{ inputs.history_minutes }}
+          MAX_EMBED: ${{ inputs.max_embed }}
+        run: |
+          args=(--lookback-hours "$LOOKBACK" --history-minutes "$HISTORY_MINUTES")
+          if [ -n "$MAX_EMBED" ]; then args+=(--max-embed "$MAX_EMBED"); fi
+          pnpm nightly "${args[@]}"

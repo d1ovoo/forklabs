@@ -62,17 +62,24 @@ Levels can be edited any time in Settings.
 Use / Contribute / Both.
 
 ## 4. Data sources
-- **GitHub REST/GraphQL API** with a personal access token stored as a GitHub Actions secret (5,000 req/h). Used for READMEs, issue bodies and comments, repo metadata, and only for repos in the candidate pool.
-- **GH Archive** (hourly JSON.gz files of every public GitHub event): downloaded and streamed by the nightly Action. Events used: `WatchEvent`, `ForkEvent`, `PullRequestEvent`, `PullRequestReviewEvent`, `IssuesEvent`, `IssueCommentEvent`, `PushEvent`, `CreateEvent`. Aggregate per repo. **Never store raw events.**
+- **GitHub REST/GraphQL API** with a personal access token stored as a GitHub Actions secret (5,000 req/h REST, 5,000 points/h GraphQL, 30 searches/min). This is now the **only** activity source.
+  - **Search API** finds repos pushed since the last run (`stars:>=5 fork:false archived:false mirror:false template:false pushed:A..B`), split into time slices because a query returns at most 1,000 results. ~34k repos are pushed per day, ~370 searches.
+  - **GraphQL** (batched by node id) for README detection, flags, star counts, and commit history.
+- ~~GH Archive~~ **Dropped (Nov 2026).** GitHub trimmed public event payloads in Oct 2025 (PR events lost author and merged status) and stopped publishing `PushEvent`/`CreateEvent` to the public timeline between June and September 2026. An hourly archive file went from ~116 MB (Nov 2024) to ~5 MB (Nov 2026), ~1–4k events an hour, with no push data. It can't support "pushes on ≥ 3 days" or star velocity any more.
+- GitHub also no longer lists stargazers or when each star happened (REST and GraphQL both return nothing), so **star velocity comes from our own nightly star-count snapshots**.
 
 ## 5. Nightly pipeline (GitHub Actions, Node 22 + TypeScript)
 Runs daily. Steps:
-1. **Ingest** yesterday's 24 GH Archive hours with streaming parsing. Update rolling per-repo aggregates (7/30/90-day windows).
+1. **Discover** repos pushed since the last successful run with the Search API (§4), and drop junk by name/topic/description patterns: forks, mirrors, templates, homework, dotfiles, awesome-lists, profile/pages repos, and cheat/crack spam (fake game trainers with bought stars are common). Unclear cases (demo/practice/personal) are kept but flagged; an LLM check for those lands with the Groq client in step 6 of §9.
 2. **Build the candidate pool** (cap ~30k repos; see §8). A repo gets in if *either*:
-   - **Popular:** star velocity above a threshold, *or*
-   - **Small and alive** (this is how early projects and new startups get in): pushes on ≥ 3 distinct days in the last 30 days, ≥ 5 stars, has a README, and isn't a fork, mirror, homework, dotfiles or awesome-list (filter by name/topic patterns plus an LLM check for unclear cases).
-   Drop repos that fall out. Keep the user-facing tables small.
-3. **Enrich** new or changed repos: fetch README → clean it (strip badges, HTML, code blocks beyond the first few) → embed with gte-small → store.
+   - **Popular:** star velocity ≥ 50 stars per 30 days (from nightly snapshots once they span 7 days; before that, stars ÷ age for repos under 90 days old; otherwise unknown), *or*
+   - **Small and alive** (this is how early projects and new startups get in): non-bot commits on ≥ 3 distinct days in the last 30 days, ≥ 5 stars, has a README (≥ 200 chars after cleaning, and not one that says the project is unmaintained), and isn't junk.
+   How the checks are paid for, because GitHub's costs differ ~20×:
+   - **Screen** (cheap, ~0.5 s per 30 repos): flags, stars, top-level file list to find the README. Repos without one stop here.
+   - **Commit history** (expensive, ~0.2 s of GitHub server time *per repo*, and GraphQL server time is itself rate-limited): the latest 30 commits, bots excluded. Run once on entry and monthly after, best candidates first (a cheap search-metadata prior), under a nightly time budget; the rest wait for a later night. Turned-away repos are skipped for 14 days.
+   - **Upkeep** (free): pool members the nightly search sees pushed get that day added to their push days; every other member gets a cheap star snapshot. Push days older than 30 days age out, and members that no longer qualify are dropped.
+   When more repos qualify than the cap, a pool priority (push days, stars, velocity, README size; small bonus for incumbents) decides. It never reaches the feed.
+3. **Enrich** new or changed repos (README blob hash changed): fetch README + language shares → clean it (strip badges, HTML, code blocks beyond the first few) → embed name + description + topics + README with gte-small → store.
 4. **Health metrics** (§6.3).
 5. **Issue scoring** with the LLM (§6.4), only for open issues in repos that are in at least one active user's top ~200 candidates in Contribute mode. Skip anything already scored where `updated_at` hasn't changed.
 6. **Precompute feeds** per active user (top ~100 per mode) into `feed_cache`, so page loads are just SELECTs.
@@ -91,7 +98,7 @@ A repo that matches interests strongly but has `skill < 0.3` is still shown occa
 ### 6.3 Project health and newcomer-friendliness
 **Rule: missing evidence is not negative evidence.** A young project with no outside contributors yet scores *unknown*, not *bad*.
 
-Signals (all from GH Archive aggregates plus a few API calls):
+Signals (from the GitHub API for pool repos only; GH Archive no longer carries them, see §4):
 - `activity`: push days and merged PRs in the last 30 days.
 - `maintainer_response`: median time from an *outside* user's issue or PR to the first comment from someone with write access.
 - `outside_pr_review_rate`: share of outside PRs that got a review or comment (merged *or* closed with feedback counts as engaged; ignored PRs count against).
@@ -131,7 +138,9 @@ Update the interest vector (Rocchio): `v ← normalize(v + 0.1·saved − 0.05·
 - `user_interests` (user_id, chips[], free_text, interest_vec vector(384), updated_at)
 - `user_skills` (user_id, detected_stack jsonb, confirmed boolean)
 - `user_skill_levels` (user_id, skill text, level smallint 1–3, kind 'confirmed' | 'learning', updated_at). Primary key (user_id, skill).
-- `repos` (id, full_name, description, primary_lang, langs jsonb, stars, star_velocity_30d, created_at, pushed_at, is_early boolean, embedding vector(384), readme_hash, topics text[])
+- `repos` (id, full_name, description, primary_lang, langs jsonb, stars, star_velocity_30d, created_at, pushed_at, is_early boolean, embedding vector(384), readme_hash, topics text[]), plus pipeline bookkeeping: node_id, star snapshots (`star_days`/`star_counts`), `push_dates`, `pool_door`, `pool_priority`, `review_flag`, `verified_at`. See `supabase/migrations/`.
+- `repo_checks` (id, checked_at, outcome): repos turned away recently, pipeline-only.
+- `pipeline_runs` (window covered, status, stats): pipeline-only run log.
 - `repo_health` (repo_id, activity, maintainer_response_h, outside_review_rate, outside_merge_rate, approachability, tone, n_outside, health_score, computed_at)
 - `issues` (id, repo_id, number, title, url, updated_at, scope, clarity, knowledge_needed, skills text[], summary, issue_score, scored_at)
 - `feedback` (user_id, repo_id, issue_id nullable, action, reason, created_at)
@@ -144,14 +153,14 @@ Update the interest vector (Rocchio): `v ← normalize(v + 0.1·saved − 0.05·
 | Supabase DB | 500 MB | ~30k repos × (1.5 KB vector + ~1 KB metadata) ≈ 75 MB; issues capped at ~50k rows; no raw events. Raise the pool cap only after measuring. |
 | Supabase inactivity pause | Free projects pause after ~1 week idle | The nightly pipeline writes daily, which keeps it active. |
 | Vercel Hobby | Short functions, cron at most once a day | No heavy work in the web app. The Vercel cron is not used (Actions handles scheduling). |
-| GitHub Actions | Free for public repos; 6 h per job | Nightly job should finish in under 1 h. |
-| GitHub API | 5,000 req/h per PAT | Only fetch new or changed data, use conditional requests (ETag). |
+| GitHub Actions | Free for public repos; 6 h per job | Nightly job ≈ 15 min search + screen, ≤ 60 min commit-history budget, a few minutes of embedding. Under ~1.5 h. |
+| GitHub API | 5,000 req/h REST, 5,000 points/h GraphQL, 30 searches/min, plus a cap on GraphQL server time | Measured: screening 30 repos ≈ 1 point; history for 10 repos ≈ 1 point but ~2 s of server time, so history is time-budgeted, not point-budgeted. Only fetch new or changed data. |
 | Groq (Qwen) | ~1,000 req/day, ~200K tokens/day, ~8K tokens/min | Tokens per day is the real limit: ~100 batched calls ≈ 1,000 issues/day. Cache forever until the issue changes. Throttle to stay under TPM. |
 | Gemini Flash-Lite (fallback) | ~500 req/day free | Only used when Groq returns 429 or errors. |
 
 ## 9. Build order (MVP first)
 1. Repo skeleton (`web/`, `supabase/`, `pipeline/`), Supabase project, GitHub sign-in working, deployed to Vercel.
-2. Pipeline v0: ingest one day of GH Archive → candidate pool → READMEs → embeddings. Run manually.
+2. Pipeline v0: discover via GitHub search → candidate pool → READMEs → embeddings. Run manually (`nightly` workflow, manual trigger).
 3. Onboarding: chips + swipe + free text → interest vector. Skills screen.
 4. Use-mode feed (interest + quality + MMR), cards with reasons, Save / Not interested.
 5. Health metrics + Early project badge.

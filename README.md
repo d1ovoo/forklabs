@@ -10,7 +10,7 @@ Design: [`docs/SPEC.md`](docs/SPEC.md). Working rules: [`CLAUDE.md`](CLAUDE.md).
 |---|---|
 | `web/` | Next.js 16 (App Router, Cache Components) + Tailwind 4. Deployed on Vercel Hobby. |
 | `packages/core/` | Shared types, and `scoring.ts`: the one home of every scoring weight and formula. |
-| `pipeline/` | Nightly Node 22 + TypeScript job (GH Archive → candidate pool → embeddings → scoring). Run by GitHub Actions. |
+| `pipeline/` | Nightly Node 22 + TypeScript job (GitHub search → candidate pool → README embeddings → scoring). Run by GitHub Actions. |
 | `supabase/migrations/` | Postgres + pgvector schema and RLS policies. |
 
 Everything runs on free tiers (Supabase Free, Vercel Hobby, GitHub Actions, Groq free).

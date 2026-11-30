@@ -1,0 +1,39 @@
+/**
+ * Operational knobs for the nightly job: batch sizes, pacing, caps.
+ * Anything that decides *what* gets in or how it ranks lives in @forklabs/core/scoring instead.
+ */
+import { CANDIDATE_POOL_CAP, EMBEDDING_MODEL } from "@forklabs/core";
+
+export const config = {
+  pool: {
+    cap: CANDIDATE_POOL_CAP,
+    /** Re-read commit history of pool members this often (in between, search sightings count). */
+    reverifyAfterDays: 30,
+    /** Turned-away repos aren't re-checked for this long. */
+    recheckRejectedAfterDays: 14,
+  },
+  search: {
+    minStars: 5,
+    perPage: 100,
+    /** GitHub returns at most this many results per search query; bigger windows get split. */
+    maxResultsPerQuery: 1000,
+    /** Search API allows 30 requests/minute for a token. */
+    minIntervalMs: 2_100,
+    initialWindowMinutes: 30,
+    /** Stop discovery this long before "now" so GitHub's index has caught up. */
+    settleMinutes: 10,
+  },
+  /** Flags + stars + top-level files: ~0.5 s per 30 repos (50 occasionally times out on big repos). */
+  screen: { batchSize: 30, concurrency: 2 },
+  /**
+   * Commit history: ~0.2 s of GitHub server time per repo, and GraphQL server time is itself
+   * rate-limited, so one stream of small batches under a nightly time budget.
+   */
+  history: { batchSize: 10, commitsToScan: 30, budgetMinutes: 60 },
+  stars: { batchSize: 100, concurrency: 3 },
+  enrich: { batchSize: 20, concurrency: 3 },
+  embed: { model: EMBEDDING_MODEL, dtype: "fp32" as const, batchSize: 32, inputChars: 3_000 },
+  db: { pageSize: 1_000, writeBatch: 500 },
+  /** First run (no previous run recorded) looks back this far. */
+  defaultLookbackHours: 24,
+} as const;
