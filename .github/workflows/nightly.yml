@@ -7,6 +7,9 @@ on:
       lookback_hours:
         description: "Discovery window when there's no previous successful run (hours)"
         default: "24"
+      from:
+        description: "Override the window start (ISO time, e.g. 2026-11-29T18:00:00Z). Blank = continue from the last run"
+        default: ""
       history_minutes:
         description: "Time budget for commit-history checks (minutes)"
         default: "60"
@@ -46,7 +49,9 @@ jobs:
           LOOKBACK: ${{ inputs.lookback_hours }}
           HISTORY_MINUTES: ${{ inputs.history_minutes }}
           MAX_EMBED: ${{ inputs.max_embed }}
+          FROM: ${{ inputs.from }}
         run: |
           args=(--lookback-hours "$LOOKBACK" --history-minutes "$HISTORY_MINUTES")
           if [ -n "$MAX_EMBED" ]; then args+=(--max-embed "$MAX_EMBED"); fi
+          if [ -n "$FROM" ]; then args+=(--from "$FROM"); fi
           pnpm nightly "${args[@]}"
