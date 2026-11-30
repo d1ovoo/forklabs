@@ -63,7 +63,7 @@ async function SettingsForm({ searchParams }: { searchParams: PageProps<"/settin
         </p>
       )}
 
-      <Section title="Feed mode">
+      <Section title="Opens first" note="Which view your feed opens on. The other is always one tab away.">
         {MODES.map((m) => (
           <Option key={m} type="radio" name="mode" value={m} defaultChecked={(p?.mode ?? "use") === m} label={MODE_COPY[m].label} blurb={MODE_COPY[m].blurb} />
         ))}

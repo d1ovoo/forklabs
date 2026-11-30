@@ -93,9 +93,9 @@ type Ctx = {
 };
 
 /**
- * Today's feed for a mode (SPEC §6.5), cached per day in feed_cache so the cards stay put.
+ * Today's feed for a view (SPEC §6.5), cached per day in feed_cache so the cards stay put.
  * Use: 0.6·interest + 0.25·quality + 0.15·freshness. Contribute: interest^0.7 · skill · health · best issue.
- * Both: half of each, interleaved and labelled. Saved/dismissed repos and already-shown ones never return.
+ * Saved/dismissed repos and ones already shown in that view never return.
  */
 export async function getFeed(
   supabase: Supabase,
@@ -131,19 +131,7 @@ export async function getFeed(
     now: new Date(),
   };
 
-  let items: FeedItem[];
-  if (mode === "use") items = await buildUse(ctx, CARDS_PER_DAY);
-  else if (mode === "contribute") items = await buildContribute(ctx, CARDS_PER_DAY);
-  else {
-    const half = Math.ceil(CARDS_PER_DAY / 2);
-    const contribute = await buildContribute(ctx, half);
-    const use = await buildUse({ ...ctx, exclude: [...ctx.exclude, ...contribute.map((c) => c.id)] }, CARDS_PER_DAY - contribute.length);
-    items = [];
-    for (let k = 0; items.length < CARDS_PER_DAY && (k < use.length || k < contribute.length); k++) {
-      if (contribute[k]) items.push(contribute[k]!);
-      if (use[k]) items.push(use[k]!);
-    }
-  }
+  const items = mode === "use" ? await buildUse(ctx, CARDS_PER_DAY) : await buildContribute(ctx, CARDS_PER_DAY);
 
   await supabase.from("feed_cache").upsert(
     {

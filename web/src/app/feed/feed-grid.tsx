@@ -119,11 +119,6 @@ export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: F
                       </a>
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {mode === "both" && variant === "today" && (
-                        <span className={`kicker rounded-full px-2 py-0.5 text-[10px] ${it.kind === "contribute" ? "bg-accent/15 text-accent-fg" : "border border-line-strong text-muted"}`}>
-                          {it.kind === "contribute" ? "Contribute" : "Use"}
-                        </span>
-                      )}
                       {it.stretch && <span className="kicker rounded-full border border-accent/50 px-2 py-0.5 text-[10px] text-accent-fg">Stretch</span>}
                       {it.isEarly && <span className="kicker rounded-full border border-line-strong px-2 py-0.5 text-[10px] text-muted">Early project</span>}
                     </div>

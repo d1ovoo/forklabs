@@ -16,7 +16,7 @@ type Props = {
   };
 };
 
-const STEP_TITLES = ["What are you into?", "Ten quick picks", "What do you write yourself?", "How do you want to use forklabs?"] as const;
+const STEP_TITLES = ["What are you into?", "Ten quick picks", "What do you write yourself?", "Where do you want to start?"] as const;
 const LANGUAGES = ["TypeScript", "JavaScript", "Python", "Go", "Rust", "Java", "Kotlin", "C", "C++", "C#", "Swift", "Ruby", "PHP", "Dart", "Elixir", "Haskell", "Scala", "Zig", "Lua", "Shell", "HTML", "CSS", "SQL", "R", "Julia", "OCaml", "Clojure", "Nim", "Solidity", "Vue", "Svelte"];
 
 export function Onboarding({ chips, detected, imported, initial }: Props) {
@@ -44,7 +44,7 @@ export function Onboarding({ chips, detected, imported, initial }: Props) {
 
   const finish = () => {
     if (!mode) {
-      setError("Choose how you want to use forklabs.");
+      setError("Choose where to start.");
       return;
     }
     setError(null);
@@ -358,7 +358,7 @@ function Levels(p: { skills: string[]; levels: Record<string, SkillLevel>; setLe
 
 function ModePick(p: { mode: Mode | null; setMode: (m: Mode) => void }) {
   return (
-    <div role="radiogroup" aria-label="Feed mode" className="mt-5 space-y-3">
+    <div role="radiogroup" aria-label="Starting view" className="mt-5 space-y-3">
       {MODES.map((m) => (
         <button
           key={m}
@@ -372,7 +372,7 @@ function ModePick(p: { mode: Mode | null; setMode: (m: Mode) => void }) {
           <span className="mt-1 block text-sm text-muted">{MODE_COPY[m].blurb}</span>
         </button>
       ))}
-      <p className="pt-1 text-[13px] text-muted">You can switch any time.</p>
+      <p className="pt-1 text-[13px] text-muted">Both are always one tab away in your feed.</p>
     </div>
   );
 }

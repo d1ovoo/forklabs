@@ -97,7 +97,7 @@ export async function completeOnboarding(input: OnboardingInput): Promise<Onboar
     .filter((s) => typeof s.name === "string" && s.name.trim() && [1, 2, 3].includes(s.level) && ["confirmed", "learning"].includes(s.kind))
     .map((s) => ({ ...s, name: s.name.trim().slice(0, 40) }))
     .slice(0, MAX_LEVEL_ROWS + 10);
-  if (!MODES.includes(input.mode)) return { ok: false, error: "Choose how you want to use forklabs." };
+  if (!MODES.includes(input.mode)) return { ok: false, error: "Choose where to start." };
 
   // Earlier swipes still count; a re-run adds to them (skipping the round keeps the old answers).
   const { data: prev } = await supabase.from("user_interests").select("swipes").eq("user_id", userId).maybeSingle();

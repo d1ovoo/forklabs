@@ -1,5 +1,5 @@
 /**
- * Issue stage (SPEC §5 step 5, §6.4): for every Contribute/Both user, their nearest pool repos;
+ * Issue stage (SPEC §5 step 5, §6.4): for every onboarded user, their nearest pool repos;
  * fetch those repos' open issues; score new or changed ones with the LLM in batches; keep the
  * issues table in step with what's open. Nothing is ever re-scored unless the issue changed.
  */
@@ -52,8 +52,9 @@ function userPrompt(repo: { full_name: string; primary_lang: string | null }, is
 }
 
 export async function runIssueStage(db: Db, llm: Llm | null, nodeIdOf: Map<number, string>, now: Date) {
-  // 1. Candidate repos: each Contribute/Both user's nearest repos, interleaved so everyone gets coverage.
-  const { data: users, error } = await db.from("profiles").select("id, content_langs").in("mode", ["contribute", "both"]);
+  // 1. Candidate repos: each user's nearest repos, interleaved so everyone gets coverage.
+  // Every user can open the Contribute view, so everyone with an interest vector gets issues.
+  const { data: users, error } = await db.from("profiles").select("id, content_langs").not("mode", "is", null);
   if (error) throw new Error(`issue users: ${error.message}`);
   const { data: vecs } = users?.length
     ? await db.from("user_interests").select("user_id, interest_vec").in("user_id", users.map((u) => u.id)).not("interest_vec", "is", null)
@@ -76,7 +77,7 @@ export async function runIssueStage(db: Db, llm: Llm | null, nodeIdOf: Map<numbe
   for (let k = 0; k < config.issues.reposPerUser; k++) for (const l of lists) if (l[k] !== undefined && !order.includes(l[k]!)) order.push(l[k]!);
   const repoIds = order.filter((id) => nodeIdOf.has(id));
   if (!repoIds.length) {
-    log("issues", "no Contribute users yet");
+    log("issues", "no onboarded users yet");
     return { repos: 0 };
   }
 

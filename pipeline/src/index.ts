@@ -9,7 +9,7 @@
  *   upkeep    star snapshot for every other pool member; push days age out
  *   pool      popular or small-and-alive, ranked by pool priority, capped
  *   learn     feedback → interest vectors (Rocchio), why-not tallies; stale feeds cleared
- *   issues    Contribute users' nearest repos: open issues, LLM-scored when new or changed (Groq)
+ *   issues    each user's nearest repos: open issues, LLM-scored when new or changed (Groq)
  *   health    maintainer response, outside-PR review/merge rates, activity (SPEC §6.3), budgeted
  *   enrich    README text + language shares for new or changed READMEs
  *   embed     gte-small over name + description + topics + cleaned README
@@ -246,7 +246,7 @@ ${e.readmeText ? cleanReadme(e.readmeText) : ""}`);
       // Health rows reference repos, so they go in after the pool upsert.
       if (healthRows.length) await store.upsertHealth(db, healthRows);
 
-      // Issues for Contribute users (LLM-scored; skipped without GROQ_API_KEY).
+      // Issues for each user's nearest repos (LLM-scored; skipped without GROQ_API_KEY).
       stats.issues = await runIssueStage(db, await createLlm(), new Map(keep.map((r) => [r.id, r.node_id])), now);
 
       // Learn from feedback, then let feeds rebuild from tonight's data.

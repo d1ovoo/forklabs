@@ -9,11 +9,12 @@ Most existing discovery tools only try job 1. forklabs does both, and job 2 is w
 
 Each recommendation is a card that shows **why** it was picked, e.g. "matches your interest in CLI tools · Python · maintainer replies in ~2 days · 3 approachable issues".
 
-## 2. User modes
-Chosen during onboarding and switchable at any time:
+## 2. Feed views
+Two separate views, switched with tabs on the feed (changed from the original Use / Contribute / Both modes after user feedback: a mixed feed was less useful than seeing each on its own):
 - **Use:** recommends repos.
 - **Contribute:** recommends repos *together with* specific issues.
-- **Both:** a mixed feed, with each card labelled.
+
+Onboarding's last step only picks which view opens first; Settings can change it. Issues are scored for every onboarded user, since anyone can open Contribute.
 
 ## 3. Onboarding (target: under 60 seconds, every step skippable except sign-in)
 
@@ -58,8 +59,8 @@ Mapping to issues: the max `codebase_knowledge_needed` shown is 2 for Learning, 
 The level is a starting point. Feedback adjusts it later (§6.6). If someone keeps saving issues above their level, show a one-line prompt: "Bump Python to Comfortable?". **Never change the level silently.**
 Levels can be edited any time in Settings.
 
-### Step 3: Mode
-Use / Contribute / Both.
+### Step 3: Starting view
+Use or Contribute (which tab opens first).
 
 ## 4. Data sources
 - **GitHub REST/GraphQL API** with a personal access token stored as a GitHub Actions secret (5,000 req/h REST, 5,000 points/h GraphQL, 30 searches/min). This is now the **only** activity source.
@@ -118,7 +119,7 @@ Shrink toward a prior so that small samples don't produce extreme scores:
 {"scope": 1-5, "clarity": 1-5, "codebase_knowledge_needed": 1-5,
  "skills": ["python", "react", ...], "summary": "one line", "is_actionable": true}
 ```
-- Model: Groq free tier; the pipeline picks the Qwen model the key can use (Qwen 3.8 27B as of Dec 2026) unless `LLM_MODEL` is set. Budget 150K tokens/day, paced at 5K tokens/minute; when it runs out the rest is scored the next night. Candidate repos: each Contribute/Both user's 60 nearest pool repos (interleaved across users), up to 8 eligible open issues each.
+- Model: Groq free tier; the pipeline picks the Qwen model the key can use (Qwen 3.8 27B as of Dec 2026) unless `LLM_MODEL` is set. Budget 150K tokens/day, paced at 5K tokens/minute; when it runs out the rest is scored the next night. Candidate repos: each onboarded user's 60 nearest pool repos (interleaved across users), up to 8 eligible open issues each.
 - Put **5–10 issues in one call** (title + first ~800 chars of body + label names + comment count). Validate the JSON, retry once, and skip on failure.
 - Skip issues that are assigned, have an open linked PR, are older than 1 year with no activity, or are discussions/questions (`is_actionable=false`).
 - `issue_score = mean(scope_small, clarity, 6 − codebase_knowledge_needed) / 5`.
@@ -126,7 +127,7 @@ Shrink toward a prior so that small samples don't produce extreme scores:
 
 ### 6.5 Final ranking
 - **Use mode:** `score = 0.6·interest + 0.25·quality + 0.15·freshness`, where `quality` = normalized log star velocity plus README completeness.
-- **Contribute mode:** `score = interest^0.7 · max(skill, stretch_floor) · health · best_issue_score`. `stretch_floor` = 0.15; at most 3 Stretch cards a day; issues within one knowledge point of the user's max get a +0.08 rank bonus. Users who skipped the skills step are treated as Learning in their detected languages. **Both** = half Contribute, half Use, interleaved and labelled.
+- **Contribute mode:** `score = interest^0.7 · max(skill, stretch_floor) · health · best_issue_score`. `stretch_floor` = 0.15; at most 3 Stretch cards a day; issues within one knowledge point of the user's max get a +0.08 rank bonus. Users who skipped the skills step are treated as Learning in their detected languages.
 - Exclude repos already seen, dismissed, or owned by the user. Diversify the top 20 with **MMR** (λ = 0.7) so the feed isn't 20 near-identical repos.
 - **Feed preferences** (Settings, added after first user feedback):
   - **Project language:** each repo's README language is detected (script + English-stopword heuristic). Feeds and the swipe round are **English-only by default**; users can add Chinese, Japanese, Korean, Russian or other.

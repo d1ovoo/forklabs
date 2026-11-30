@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { MODE_COPY, levelSuggestions, platformFromUserAgent, type Discovery, type Mode, type Platform, type SkillLevel } from "@forklabs/core";
+import { levelSuggestions, platformFromUserAgent, type Discovery, type Mode, type Platform, type SkillLevel } from "@forklabs/core";
 import { Logo } from "@/components/logo";
 import { getCurrentUser } from "@/lib/auth";
 import { getFeed, getSaved } from "@/lib/feed";
@@ -61,30 +61,39 @@ async function Feed({ searchParams }: { searchParams: PageProps<"/feed">["search
 
   const { tab } = await searchParams;
   const saved = tab === "saved";
+  // The profile only decides which view opens first; the tabs switch between them.
+  const view: Mode = tab === "use" || tab === "contribute" ? tab : (profile.mode as Mode);
   const browserOs = platformFromUserAgent((await headers()).get("user-agent"));
   const prefs = {
     contentLangs: (profile.content_langs as string[] | null) ?? ["en"],
     platforms: (profile.platforms as Platform[] | null) ?? (browserOs ? [browserOs] : null),
     discovery: ((profile.discovery as Discovery | null) ?? "balanced") as Discovery,
   };
-  const mode = profile.mode as Mode;
-  const items = saved ? await getSaved(supabase, user.id) : await getFeed(supabase, user.id, user.githubLogin, mode, prefs);
+  const items = saved ? await getSaved(supabase, user.id) : await getFeed(supabase, user.id, user.githubLogin, view, prefs);
+  const tabs = [
+    { id: "use", label: "Use", href: "/feed?tab=use", active: !saved && view === "use" },
+    { id: "contribute", label: "Contribute", href: "/feed?tab=contribute", active: !saved && view === "contribute" },
+    { id: "saved", label: "Saved", href: "/feed?tab=saved", active: saved },
+  ];
 
   return (
     <>
       <div className="mt-8 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
         <div>
-          <p className="kicker text-muted">{MODE_COPY[mode].label} mode</p>
+          <p className="kicker text-muted">{saved ? "Your list" : view === "use" ? "Repos to use" : "Issues you can take on"}</p>
           <h1 className="headline mt-2 text-[34px] sm:text-[44px]">{saved ? "Saved" : "Today's picks"}</h1>
         </div>
-        <nav aria-label="Feed" className="flex gap-1 rounded-full border border-line p-1 text-sm">
-          <Link href="/feed" aria-current={!saved ? "page" : undefined} className={`rounded-full px-4 py-1.5 ${!saved ? "bg-raised text-fg" : "text-muted hover:text-fg"}`}>Today</Link>
-          <Link href="/feed?tab=saved" aria-current={saved ? "page" : undefined} className={`rounded-full px-4 py-1.5 ${saved ? "bg-raised text-fg" : "text-muted hover:text-fg"}`}>Saved</Link>
+        <nav aria-label="Feed views" className="flex gap-1 rounded-full border border-line p-1 text-sm">
+          {tabs.map((t) => (
+            <Link key={t.id} href={t.href} aria-current={t.active ? "page" : undefined} className={`rounded-full px-4 py-1.5 ${t.active ? "bg-raised text-fg" : "text-muted hover:text-fg"}`}>
+              {t.label}
+            </Link>
+          ))}
         </nav>
       </div>
       {!saved && <LevelSuggestions suggestions={await suggestionsFor(supabase, user.id)} />}
       {/* key: switching tabs must remount, or the grid keeps the previous tab's list */}
-      <FeedGrid key={saved ? "saved" : "today"} initialItems={items} variant={saved ? "saved" : "today"} mode={mode} now={new Date().getTime()} />
+      <FeedGrid key={saved ? "saved" : view} initialItems={items} variant={saved ? "saved" : "today"} mode={view} now={new Date().getTime()} />
     </>
   );
 }
