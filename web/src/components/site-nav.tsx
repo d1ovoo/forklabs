@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { Logo } from "./logo";
+import { NavCta } from "./session-cta";
 
 export function SiteNav() {
   return (
@@ -9,12 +9,7 @@ export function SiteNav() {
         <a href="#how" className="transition-colors hover:text-fg">How it picks</a>
         <a href="#example" className="transition-colors hover:text-fg">Example</a>
       </nav>
-      <Link
-        href="/login"
-        className="rounded-full border border-line-strong px-4 py-2 text-sm text-fg transition-colors hover:border-fg"
-      >
-        Sign in
-      </Link>
+      <NavCta />
     </header>
   );
 }

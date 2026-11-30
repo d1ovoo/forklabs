@@ -1,6 +1,5 @@
-import Link from "next/link";
 import { SiteNav } from "@/components/site-nav";
-import { SignInButton } from "@/components/sign-in-button";
+import { HeroCta } from "@/components/session-cta";
 import { IsoScene, HERO_SCENE } from "@/components/iso-scene";
 import { CardActions, RepoCard } from "@/components/repo-card";
 import { ContributeArt, EarlyArt, HealthArt, UseArt } from "@/components/feature-art";
@@ -56,7 +55,7 @@ export default function Home() {
             realistically get merged in languages you write yourself. Every pick says why.
           </p>
           <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-            <SignInButton />
+            <HeroCta />
             <a href="#how" className="btn-ghost">
               How it picks
             </a>
@@ -143,7 +142,7 @@ export default function Home() {
               Pick a few topics, swipe through ten repos, confirm the languages you write. Public
               GitHub data only, and nothing is ever written to your account.
             </p>
-            <SignInButton />
+            <HeroCta />
           </div>
         </section>
       </main>
@@ -152,9 +151,9 @@ export default function Home() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-6 text-sm text-muted sm:px-8">
           <Wordmark size="sm" />
           <span>Built on public GitHub data.</span>
-          <Link href="/login" className="hover:text-fg">
-            Sign in
-          </Link>
+          <a href="#how" className="hover:text-fg">
+            How it picks
+          </a>
         </div>
       </footer>
     </>
