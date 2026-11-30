@@ -23,14 +23,17 @@ export const config = {
     /** Stop discovery this long before "now" so GitHub's index has caught up. */
     settleMinutes: 10,
   },
-  /** Flags + stars + top-level files: ~0.5 s per 30 repos (50 occasionally times out on big repos). */
-  screen: { batchSize: 30, concurrency: 2 },
+  /**
+   * Flags + stars + top-level files, for pool members seen tonight. One request at a time:
+   * parallel heavy queries trip GitHub's secondary rate limit (5-minute waits).
+   */
+  screen: { batchSize: 25, concurrency: 1 },
   /**
    * Commit history: ~0.2 s of GitHub server time per repo, and GraphQL server time is itself
    * rate-limited, so one stream of small batches under a nightly time budget.
    */
   history: { batchSize: 10, commitsToScan: 30, budgetMinutes: 60 },
-  stars: { batchSize: 100, concurrency: 3 },
+  stars: { batchSize: 100, concurrency: 2 },
   enrich: { batchSize: 20, concurrency: 3 },
   embed: { model: EMBEDDING_MODEL, dtype: "fp32" as const, batchSize: 32, inputChars: 3_000 },
   db: { pageSize: 1_000, writeBatch: 500 },

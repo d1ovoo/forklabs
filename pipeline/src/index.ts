@@ -15,7 +15,7 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { README_MIN_CHARS, discoveryPrior } from "@forklabs/core";
+import { README_MIN_CHARS, discoveryPrior, poolPriority } from "@forklabs/core";
 import { config } from "./config";
 import * as store from "./db";
 import { embedTexts } from "./embed";
@@ -23,7 +23,7 @@ import { junkCheck, readmeSaysUnmaintained, type JunkVerdict } from "./filters";
 import { graphqlPointsUsed } from "./github/client";
 import { enrichRepos } from "./github/enrich";
 import { discoverPushedRepos, type SearchRepo } from "./github/search";
-import { fetchActivity, fetchStarCounts, screenRepos, type Screened } from "./github/verify";
+import { fetchActivity, fetchStarCounts, screenRepos } from "./github/verify";
 import { decide, trimToCap, upkeep, type RepoRow } from "./pool";
 import { cleanReadme, embeddingInput } from "./readme";
 import { log } from "./util";
@@ -87,14 +87,17 @@ async function main() {
     const dueBefore = now.getTime() - config.pool.reverifyAfterDays * DAY_MS;
     const dueMembers = [...pool.values()].filter((r) => new Date(r.verified_at).getTime() < dueBefore);
 
-    const screenIds = new Set([...fresh.map((r) => r.node_id), ...seenMembers.map((r) => r.node_id), ...dueMembers.map((r) => r.node_id)]);
-    log("screen", `screening ${screenIds.size}`, { new: fresh.length, skippedRecentlyRejected: skip.size, seenMembers: seenMembers.length, dueMembers: dueMembers.length });
-    const { found: screenedList, missing } = await screenRepos([...screenIds]);
+    // Search already gave us stars and the fork/archived/mirror/template flags, so new finds skip
+    // the screen: the history query fetches their README alongside the commits. Only pool members
+    // seen tonight (not due a full re-check) need the light screen, to catch README changes.
+    const dueIds = new Set(dueMembers.map((r) => r.node_id));
+    const screenIds = seenMembers.map((r) => r.node_id).filter((id) => !dueIds.has(id));
+    log("screen", `screening ${screenIds.length} pool members`, { new: fresh.length, skippedRecentlyRejected: skip.size, seenMembers: seenMembers.length, dueMembers: dueMembers.length });
+    const { found: screenedList, missing } = await screenRepos(screenIds);
     const screened = new Map(screenedList.map((s) => [s.nodeId, s]));
 
     // ── commit history, best candidates first, within the budget ───────────
     const searchByNode = new Map(clean.map((r) => [r.node_id, r]));
-    const worthChecking = (s: Screened | undefined) => !!s && !s.disqualified && !!s.readme;
     const prior = (r: SearchRepo) =>
       discoveryPrior({
         stars: r.stargazers_count,
@@ -105,14 +108,15 @@ async function main() {
         now,
       });
     const queue = [
-      ...dueMembers.filter((r) => worthChecking(screened.get(r.node_id))).map((r) => r.node_id),
+      ...dueMembers.map((r) => r.node_id),
       ...fresh
-        .filter((r) => worthChecking(screened.get(r.node_id)))
         .sort((a, b) => prior(b) - prior(a))
         .map((r) => r.node_id),
     ];
     const budgetMs = (num(args["history-minutes"]) ?? config.history.budgetMinutes) * 60_000;
-    const { activity, attempted, timeouts } = await fetchActivity(queue, now, Date.now() + budgetMs);
+    const { activity, screened: checked, attempted, timeouts } = await fetchActivity(queue, now, Date.now() + budgetMs);
+    for (const [id, sc] of checked) screened.set(id, sc);
+    const waiting = fresh.filter((r) => !checked.has(r.node_id)).length;
     stats.history = { queued: queue.length, checked: activity.size, attempted, timeouts, leftForLater: queue.length - attempted };
     log("history", `${activity.size} of ${queue.length} checked`, stats.history as Record<string, unknown>);
 
@@ -121,7 +125,6 @@ async function main() {
     const readmeChanged = new Set<number>();
     const drop = new Set<number>();
     const rejections: { id: number; outcome: string }[] = [];
-    let waiting = 0;
     for (const s of screened.values()) {
       const existing = pool.get(s.id) ?? null;
       const search = searchByNode.get(s.nodeId) ?? null;
@@ -132,9 +135,7 @@ async function main() {
       if (d.keep) {
         kept.push(d.row);
         if (d.readmeChanged) readmeChanged.add(d.row.id);
-      } else if (d.reason === "activity not checked yet") {
-        waiting++;
-      } else {
+      } else if (d.reason !== "activity not checked yet") {
         tally(rejected, d.reason);
         if (existing) drop.add(existing.id);
         else rejections.push({ id: s.id, outcome: d.reason });
@@ -221,6 +222,11 @@ async function main() {
         r.langs = e.langs;
         r.primary_lang = e.primaryLang ?? r.primary_lang;
         r.readme_chars = readme.length;
+        // The history query skips file sizes (slow), so the README size comes from its text.
+        if (!r.readme_bytes) {
+          r.readme_bytes = Buffer.byteLength(e.readmeText ?? "");
+          r.pool_priority = poolPriority({ stars: r.stars, pushDays30d: r.push_days_30d, velocity30d: r.star_velocity_30d, readmeBytes: r.readme_bytes });
+        }
         ready.push({ row: r, text: embeddingInput({ fullName: r.full_name, description: r.description, topics: r.topics, readme }, config.embed.inputChars) });
       }
       log("enrich", `${ready.length} ready to embed`, embedStats);

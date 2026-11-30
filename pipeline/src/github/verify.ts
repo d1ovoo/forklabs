@@ -33,7 +33,8 @@ const SCREEN_QUERY = /* GraphQL */ `
   }
 `;
 
-type TreeEntry = { name: string; type: string; oid: string; size: number };
+/** `size` is only requested by the member screen; it is slow to compute on big trees. */
+type TreeEntry = { name: string; type: string; oid: string; size?: number };
 
 type RawScreen = {
   databaseId: number;
@@ -64,8 +65,8 @@ const README_RANK = [/^readme\.md$/i, /^readme\.markdown$/i, /^readme\.(rst|adoc
 
 export function pickReadme(entries: TreeEntry[]) {
   for (const pattern of README_RANK) {
-    const e = entries.find((x) => x.type === "blob" && pattern.test(x.name) && x.size > 0);
-    if (e) return { path: e.name, oid: e.oid, bytes: e.size };
+    const e = entries.find((x) => x.type === "blob" && pattern.test(x.name) && (x.size ?? 1) > 0);
+    if (e) return { path: e.name, oid: e.oid, bytes: e.size ?? 0 };
   }
   return null;
 }
@@ -126,14 +127,24 @@ export async function screenRepos(nodeIds: string[]) {
   return { found, missing };
 }
 
-// ── commit history ───────────────────────────────────────────────────────────
+// ── commit history (+ screen fields, so new finds need only one call) ────────
 
 const HISTORY_QUERY = /* GraphQL */ `
   query History($ids: [ID!]!) {
     rateLimit { cost remaining }
     nodes(ids: $ids) {
       ... on Repository {
+        databaseId
         id
+        nameWithOwner
+        stargazerCount
+        isFork
+        isMirror
+        isTemplate
+        isArchived
+        isPrivate
+        pushedAt
+        root: object(expression: "HEAD:") { ... on Tree { entries { name type oid } } }
         defaultBranchRef {
           target { ... on Commit { history(first: ${config.history.commitsToScan}) { nodes { committedDate author { name } } } } }
         }
@@ -143,7 +154,7 @@ const HISTORY_QUERY = /* GraphQL */ `
 `;
 
 type Commit = { committedDate: string; author: { name: string | null } | null };
-type RawHistory = { id: string; defaultBranchRef: { target: { history?: { nodes: Commit[] } } | null } | null };
+type RawHistory = RawScreen & { defaultBranchRef: { target: { history?: { nodes: Commit[] } } | null } | null };
 
 export type Activity = { pushDates: string[]; commits30d: number };
 
@@ -160,11 +171,13 @@ export function toActivity(commits: Commit[], now: Date): Activity {
 }
 
 /**
- * Commit activity for as many repos as fit in `deadline`. Batches shrink after a timeout and
- * grow back after successes. Returns what it got through; the rest wait for another night.
+ * Screen + commit activity for as many repos as fit before `deadline`, one request at a time
+ * (GraphQL server time is rate-limited). Batches shrink after a timeout and grow back after
+ * successes. Returns what it got through; the rest wait for another night.
  */
 export async function fetchActivity(nodeIds: string[], now: Date, deadline: number) {
   const out = new Map<string, Activity>();
+  const screened = new Map<string, Screened>();
   let batch: number = config.history.batchSize;
   let i = 0;
   let calls = 0;
@@ -173,7 +186,9 @@ export async function fetchActivity(nodeIds: string[], now: Date, deadline: numb
     try {
       const res = await graphql<{ nodes: (RawHistory | null)[] }>(HISTORY_QUERY, { ids }, { retries: 0 });
       for (const n of res.data?.nodes ?? []) {
-        if (n?.id) out.set(n.id, toActivity(n.defaultBranchRef?.target?.history?.nodes ?? [], now));
+        if (!n?.databaseId) continue;
+        screened.set(n.id, toScreened(n));
+        out.set(n.id, toActivity(n.defaultBranchRef?.target?.history?.nodes ?? [], now));
       }
       return true;
     } catch {
@@ -196,7 +211,7 @@ export async function fetchActivity(nodeIds: string[], now: Date, deadline: numb
     }
     if (calls % 100 === 0) log("history", `${i}/${nodeIds.length} repos`, { batch, timeouts });
   }
-  return { activity: out, attempted: i, timeouts };
+  return { activity: out, screened, attempted: i, timeouts };
 }
 
 // ── stars only ───────────────────────────────────────────────────────────────
