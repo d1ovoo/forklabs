@@ -82,7 +82,7 @@ Runs daily. Steps:
 3. **Enrich** new or changed repos (README blob hash changed): fetch README + language shares → clean it (strip badges, HTML, code blocks beyond the first few) → embed name + description + topics + README with gte-small → store.
 4. **Health metrics** (§6.3).
 5. **Issue scoring** with the LLM (§6.4), only for open issues in repos that are in at least one active user's top ~200 candidates in Contribute mode. Skip anything already scored where `updated_at` hasn't changed.
-6. **Precompute feeds** per active user (top ~100 per mode) into `feed_cache`, so page loads are just SELECTs.
+6. **Learn and refresh feeds:** fold each user's new feedback into their interest vector (§6.6), then clear feed caches older than 12 hours. *Implementation note:* instead of precomputing every user's feed in the pipeline, the web app builds a feed on the first visit of the day (one vector query plus a few SELECTs, well within Vercel Hobby limits) and caches it in `feed_cache`; later visits that day are plain SELECTs. Same effect, and no feed logic duplicated in the pipeline.
 
 This keeps the Supabase project active, which also stops the free tier from pausing it for inactivity.
 
@@ -137,7 +137,7 @@ Shrink toward a prior so that small samples don't produce extreme scores:
 
 ### 6.6 Feedback
 Buttons: **Save**, **Not interested**, **Contributed / opened PR** (strong positive), and an optional "why not" (topic / language / too hard / inactive).
-Update the interest vector (Rocchio): `v ← normalize(v + 0.1·saved − 0.05·dismissed)`. The "why not" reasons adjust topic and skill weights directly. If "too hard" comes up ≥ 3 times for one skill, or ≥ 3 saves are above that skill's level, suggest a level change (never apply it automatically).
+Update the interest vector (Rocchio): `v ← normalize(v + 0.1·saved − 0.05·dismissed)`, one feedback at a time, nightly; "opened a PR" counts +0.2. *Why not* effects: **topic** also subtracts 0.05·(the user's chip nearest that repo); **language** multiplies that language's scores by 0.85 per answer; **inactive** (2+ answers) hides repos without a push in 30 days; **too hard** feeds the level suggestion. The "why not" reasons adjust topic and skill weights directly. If "too hard" comes up ≥ 3 times for one skill, or ≥ 3 saves are above that skill's level, suggest a level change (never apply it automatically).
 
 ## 7. Data model (Supabase, pgvector, RLS on everything)
 - `profiles` (id = auth uid, github_login, mode, created_at)

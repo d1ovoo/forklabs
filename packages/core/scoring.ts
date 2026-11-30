@@ -280,6 +280,54 @@ export const FEED_CACHE_SIZE = 100;
 export const ROCCHIO = { saved: 0.1, dismissed: 0.05 } as const;
 /** "Too hard" reports or above-level saves before suggesting a level change. Never applied automatically. */
 export const LEVEL_SUGGESTION_THRESHOLD = 3;
+/** "Contributed / opened PR" is the strongest positive signal. */
+export const ROCCHIO_CONTRIBUTED = 0.2;
+/** "Not my topic" also pushes away from the user's chip nearest that repo. */
+export const ROCCHIO_TOPIC_DISLIKE = 0.05;
+/** Each "Wrong language" answer multiplies that language's repos' scores by this. */
+export const LANGUAGE_DISLIKE_FACTOR = 0.85;
+/** After this many "Looks inactive" answers, repos without a push in 30 days are left out. */
+export const INACTIVE_DISLIKE_THRESHOLD = 2;
+
+export type FeedbackSignal = { action: "save" | "dismiss" | "contributed"; embedding: Vec; topicDislike?: Vec | null };
+
+/**
+ * Rocchio (SPEC §6.6): v ← normalize(v + 0.1·saved − 0.05·dismissed), one feedback at a time in order,
+ * so a long history can't swing the vector in one jump. Returns null if there's nothing to start from.
+ */
+export function rocchio(start: Vec | null, signals: readonly FeedbackSignal[]): number[] | null {
+  let v: number[] | null = start ? [...start] : null;
+  for (const s of signals) {
+    const w = s.action === "save" ? ROCCHIO.saved : s.action === "contributed" ? ROCCHIO_CONTRIBUTED : -ROCCHIO.dismissed;
+    const base: number[] = v ?? new Array<number>(s.embedding.length).fill(0);
+    v = normalize(weightedSum([[base, 1], [s.embedding, w], [s.topicDislike ?? null, -ROCCHIO_TOPIC_DISLIKE]])!);
+  }
+  return v;
+}
+
+export function languageDislikeFactor(language: string | null, dislikes: Readonly<Record<string, number>>): number {
+  if (!language) return 1;
+  return Math.pow(LANGUAGE_DISLIKE_FACTOR, dislikes[language] ?? 0);
+}
+
+export type LevelSuggestion = { skill: string; from: SkillLevel; to: SkillLevel };
+
+/** "Too hard" answers ≥ 3 for a skill → suggest one level lower. Never applied automatically (SPEC §3). */
+export function levelSuggestions(
+  tooHard: ReadonlyMap<string, number>,
+  levels: ReadonlyMap<string, SkillLevel>,
+  dismissed: ReadonlySet<string> = new Set(),
+): LevelSuggestion[] {
+  const out: LevelSuggestion[] = [];
+  for (const [skill, n] of tooHard) {
+    const from = levels.get(skill.toLowerCase());
+    if (!from || from === 1 || n < LEVEL_SUGGESTION_THRESHOLD) continue;
+    const to = (from - 1) as SkillLevel;
+    if (dismissed.has(`${skill.toLowerCase()}:${to}`)) continue;
+    out.push({ skill, from, to });
+  }
+  return out;
+}
 
 // ── §3 Step 1: interest vector ───────────────────────────────────────────────
 

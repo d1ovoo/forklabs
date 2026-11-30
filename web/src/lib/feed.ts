@@ -2,6 +2,7 @@ import "server-only";
 import {
   CARDS_PER_DAY,
   HEALTH_PRIOR,
+  INACTIVE_DISLIKE_THRESHOLD,
   MMR_DIVERSIFY_TOP,
   STRETCH_SKILL_THRESHOLD,
   TOPIC_CHIPS,
@@ -11,6 +12,7 @@ import {
   freshnessScore,
   fromPgVector,
   interestScore,
+  languageDislikeFactor,
   levelForIssue,
   mmr,
   platformHint,
@@ -83,6 +85,9 @@ type Ctx = {
   prefs: FeedPrefs;
   vec: number[] | null;
   chipIds: string[];
+  /** Learned from "why not" answers (SPEC §6.6). */
+  langDislikes: Record<string, number>;
+  hideInactive: boolean;
   exclude: number[];
   now: Date;
 };
@@ -100,7 +105,7 @@ export async function getFeed(
   prefs: FeedPrefs,
 ): Promise<FeedItem[]> {
   const [{ data: interests }, { data: cache }, { data: feedback }] = await Promise.all([
-    supabase.from("user_interests").select("interest_vec, chips, updated_at").eq("user_id", userId).maybeSingle(),
+    supabase.from("user_interests").select("interest_vec, chips, updated_at, lang_dislikes, inactive_dislikes").eq("user_id", userId).maybeSingle(),
     supabase.from("feed_cache").select("items, shown_ids, generated_at").eq("user_id", userId).eq("mode", mode).maybeSingle(),
     supabase.from("feedback").select("repo_id").eq("user_id", userId),
   ]);
@@ -120,6 +125,8 @@ export async function getFeed(
     prefs,
     vec: fromPgVector(interests?.interest_vec ?? null),
     chipIds: (interests?.chips as string[] | undefined) ?? [],
+    langDislikes: (interests?.lang_dislikes as Record<string, number> | undefined) ?? {},
+    hideInactive: Number(interests?.inactive_dislikes ?? 0) >= INACTIVE_DISLIKE_THRESHOLD,
     exclude: [...new Set([...acted, ...shown])],
     now: new Date(),
   };
@@ -164,6 +171,7 @@ async function candidates(ctx: Ctx): Promise<Candidate[]> {
   return ((rows ?? []) as (Omit<Candidate, "embedding"> & { embedding: string })[])
     .map((r) => ({ ...r, embedding: fromPgVector(r.embedding) ?? [] }))
     .filter((r) => !own || !r.full_name.toLowerCase().startsWith(own))
+    .filter((r) => !ctx.hideInactive || (r.pushed_at !== null && ctx.now.getTime() - new Date(r.pushed_at).getTime() < 30 * 86_400_000))
     .filter((r) => {
       if (!ctx.prefs.platforms) return true;
       const only = platformHint({ description: r.description, topics: r.topics });
@@ -188,7 +196,7 @@ async function buildUse(ctx: Ctx, n: number): Promise<FeedItem[]> {
         interest: interestOf(ctx, r),
         quality: qualityScore({ velocity30d: r.star_velocity_30d, readmeChars: r.readme_chars }),
         freshness: freshnessScore(r.pushed_at ? new Date(r.pushed_at) : null, ctx.now),
-      }) - popularityPenalty(r.stars, ctx.prefs.discovery),
+      }) * languageDislikeFactor(r.primary_lang, ctx.langDislikes) - popularityPenalty(r.stars, ctx.prefs.discovery),
   }));
   return decorate(ctx, pick(scored, n), "use");
 }
@@ -229,7 +237,9 @@ async function buildContribute(ctx: Ctx, n: number): Promise<FeedItem[]> {
         skill,
         health: health.get(r.id) ?? HEALTH_PRIOR,
         bestIssue: Math.min(1, visible[0]!.rank),
-      }) * (1 - popularityPenalty(r.stars, ctx.prefs.discovery));
+      }) *
+      (1 - popularityPenalty(r.stars, ctx.prefs.discovery)) *
+      languageDislikeFactor(r.primary_lang, ctx.langDislikes);
     scored.push({
       ...r,
       score,

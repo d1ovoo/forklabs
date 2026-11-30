@@ -8,6 +8,7 @@
  *   history   GraphQL, rate-limited: non-bot push days from recent commits, best candidates first, under a time budget
  *   upkeep    star snapshot for every other pool member; push days age out
  *   pool      popular or small-and-alive, ranked by pool priority, capped
+ *   learn     feedback → interest vectors (Rocchio), why-not tallies; stale feeds cleared
  *   issues    Contribute users' nearest repos: open issues, LLM-scored when new or changed (Groq)
  *   health    maintainer response, outside-PR review/merge rates, activity (SPEC §6.3), budgeted
  *   enrich    README text + language shares for new or changed READMEs
@@ -28,6 +29,7 @@ import { graphqlPointsUsed } from "./github/client";
 import { enrichRepos } from "./github/enrich";
 import { fetchHealthInputs } from "./github/health";
 import { runIssueStage } from "./issues";
+import { runLearnStage } from "./learn";
 import { createLlm } from "./llm";
 import { discoverPushedRepos, type SearchRepo } from "./github/search";
 import { fetchActivity, fetchStarCounts, screenRepos } from "./github/verify";
@@ -246,6 +248,9 @@ ${e.readmeText ? cleanReadme(e.readmeText) : ""}`);
 
       // Issues for Contribute users (LLM-scored; skipped without GROQ_API_KEY).
       stats.issues = await runIssueStage(db, await createLlm(), new Map(keep.map((r) => [r.id, r.node_id])), now);
+
+      // Learn from feedback, then let feeds rebuild from tonight's data.
+      stats.learn = await runLearnStage(db, now);
       await store.deleteRepos(db, [...drop]);
       await store.recordRejections(db, rejections, now);
       await store.pruneRejections(db, new Date(now.getTime() - config.pool.recheckRejectedAfterDays * DAY_MS));

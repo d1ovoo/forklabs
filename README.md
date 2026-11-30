@@ -37,4 +37,4 @@ Other scripts: `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm nightly` (pipe
 
 ## Build order
 
-Following SPEC §9. Done: **1. skeleton + GitHub sign-in** (live at https://forklabs.vercel.app). Next: **2. pipeline v0**.
+Following SPEC §9. Done: 1 skeleton + sign-in, 2 pipeline, 3 onboarding, 4 Use feed, 5 health, 6 issue scoring + Contribute feed, 7 learning + nightly schedule. Next: 8 polish. Live at https://forklabs.vercel.app; the pipeline runs nightly at 03:23 UTC.

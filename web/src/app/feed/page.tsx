@@ -4,13 +4,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { MODE_COPY, platformFromUserAgent, type Discovery, type Mode, type Platform } from "@forklabs/core";
+import { MODE_COPY, levelSuggestions, platformFromUserAgent, type Discovery, type Mode, type Platform, type SkillLevel } from "@forklabs/core";
 import { Logo } from "@/components/logo";
 import { getCurrentUser } from "@/lib/auth";
 import { getFeed, getSaved } from "@/lib/feed";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/auth/actions";
 import { FeedGrid } from "./feed-grid";
+import { LevelSuggestions } from "./level-suggestion";
 
 export const metadata: Metadata = { title: "Your feed" };
 
@@ -81,9 +82,32 @@ async function Feed({ searchParams }: { searchParams: PageProps<"/feed">["search
           <Link href="/feed?tab=saved" aria-current={saved ? "page" : undefined} className={`rounded-full px-4 py-1.5 ${saved ? "bg-raised text-fg" : "text-muted hover:text-fg"}`}>Saved</Link>
         </nav>
       </div>
+      {!saved && <LevelSuggestions suggestions={await suggestionsFor(supabase, user.id)} />}
       {/* key: switching tabs must remount, or the grid keeps the previous tab's list */}
       <FeedGrid key={saved ? "saved" : "today"} initialItems={items} variant={saved ? "saved" : "today"} mode={mode} now={new Date().getTime()} />
     </>
+  );
+}
+
+/** "Too hard" answers per language → a level suggestion after three (SPEC §3, §6.6). */
+async function suggestionsFor(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
+  const [{ data: tooHard }, { data: levels }, { data: skills }] = await Promise.all([
+    supabase.from("feedback").select("repo_id").eq("user_id", userId).eq("reason", "too_hard"),
+    supabase.from("user_skill_levels").select("skill, level, kind").eq("user_id", userId).eq("kind", "confirmed"),
+    supabase.from("user_skills").select("dismissed_suggestions").eq("user_id", userId).maybeSingle(),
+  ]);
+  if (!tooHard?.length || !levels?.length) return [];
+  const { data: repos } = await supabase.from("repos").select("primary_lang").in("id", tooHard.map((f) => f.repo_id));
+  const byLower = new Map(levels.map((l) => [String(l.skill).toLowerCase(), String(l.skill)]));
+  const counts = new Map<string, number>();
+  for (const r of repos ?? []) {
+    const skill = r.primary_lang ? byLower.get(String(r.primary_lang).toLowerCase()) : undefined;
+    if (skill) counts.set(skill, (counts.get(skill) ?? 0) + 1);
+  }
+  return levelSuggestions(
+    counts,
+    new Map(levels.map((l) => [String(l.skill).toLowerCase(), l.level as SkillLevel])),
+    new Set((skills?.dismissed_suggestions as string[] | undefined) ?? []),
   );
 }
 

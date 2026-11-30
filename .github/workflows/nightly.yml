@@ -1,7 +1,9 @@
 name: nightly
 
-# Pipeline v0 (docs/SPEC.md §9 step 2) is run by hand. The daily schedule is added in step 7.
+# Nightly pipeline (docs/SPEC.md §5). Runs daily at 03:23 UTC; can also be started by hand.
 on:
+  schedule:
+    - cron: "23 3 * * *"
   workflow_dispatch:
     inputs:
       lookback_hours:
@@ -54,7 +56,8 @@ jobs:
           MAX_EMBED: ${{ inputs.max_embed }}
           FROM: ${{ inputs.from }}
         run: |
-          args=(--lookback-hours "$LOOKBACK" --history-minutes "$HISTORY_MINUTES")
+          # Scheduled runs have no inputs: fall back to the defaults.
+          args=(--lookback-hours "${LOOKBACK:-24}" --history-minutes "${HISTORY_MINUTES:-60}")
           if [ -n "$MAX_EMBED" ]; then args+=(--max-embed "$MAX_EMBED"); fi
           if [ -n "$FROM" ]; then args+=(--from "$FROM"); fi
           pnpm nightly "${args[@]}"

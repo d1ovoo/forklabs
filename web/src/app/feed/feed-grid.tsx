@@ -49,6 +49,12 @@ export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: F
     });
   };
 
+  const [opened, setOpened] = useState<Set<number>>(new Set());
+  const openedPr = (id: number) => {
+    setOpened((s) => new Set(s).add(id));
+    start(async () => void (await recordFeedback(id, "contributed")));
+  };
+
   const dismiss = (id: number) => {
     setAskWhy(id);
     start(async () => void (await recordFeedback(id, "dismiss")));
@@ -166,6 +172,16 @@ export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: F
                       ))}
                     </ul>
                   </div>
+                )}
+                {it.kind === "contribute" && variant === "today" && (
+                  <button
+                    type="button"
+                    disabled={opened.has(it.id)}
+                    onClick={() => openedPr(it.id)}
+                    className="mt-3 self-start text-[13px] text-muted hover:text-accent disabled:text-accent"
+                  >
+                    {opened.has(it.id) ? "Nice. Noted that you opened a PR." : "I opened a PR here"}
+                  </button>
                 )}
                 <ul className="mt-auto flex flex-wrap gap-2 pt-4" aria-label="Details">
                   {it.language && <li className="rounded-md bg-raised px-2 py-1 font-mono text-[11.5px] text-muted">{it.language}</li>}
