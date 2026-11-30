@@ -6,7 +6,7 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "forkable: GitHub projects worth your time", template: "%s · forkable" },
+  title: { default: "forklabs: GitHub projects worth your time", template: "%s · forklabs" },
   description:
     "Recommends GitHub repos you'd actually use, and open issues you could realistically get merged, in languages you write yourself.",
 };

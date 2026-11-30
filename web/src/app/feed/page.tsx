@@ -56,7 +56,7 @@ async function SetupNotice() {
       <p className="mt-5 text-[15px] leading-relaxed text-muted">
         Your feed needs about a minute of setup first: a few topics you like, ten quick swipes, and
         the languages you write yourself. Setup isn&apos;t open yet. It&apos;s the next part of
-        forkable being built.
+        forklabs being built.
       </p>
     </section>
   );

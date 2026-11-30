@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* forkable tokens (docs/SPEC.md §11). One accent: terminal green, used sparingly. */
+/* forklabs tokens (docs/SPEC.md §11). One accent: terminal green, used sparingly. */
 @theme {
   --color-ink: #0c0c0d;
   --color-surface: #161618;

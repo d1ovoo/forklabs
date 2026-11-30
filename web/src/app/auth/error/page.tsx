@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Sign-in didn't finish" };
 
 const REASONS: Record<string, string> = {
   denied: "GitHub didn't grant access, so there's no account to sign in with. You can try again and choose Authorize.",
-  start: "forkable couldn't reach the sign-in service. Check your connection and try again.",
+  start: "forklabs couldn't reach the sign-in service. Check your connection and try again.",
   exchange: "The sign-in link expired or was already used. Start again from the button below.",
 };
 

@@ -1,4 +1,4 @@
--- forkable: profiles (docs/SPEC.md §7)
+-- forklabs: profiles (docs/SPEC.md §7)
 -- One row per signed-in user, created by a trigger on auth.users so sign-in never
 -- depends on app code running. `mode` stays null until onboarding picks one.
 

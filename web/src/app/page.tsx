@@ -52,7 +52,7 @@ export default function Home() {
             Find projects worth your time.
           </h1>
           <p className="mx-auto mt-6 max-w-[34rem] text-base leading-relaxed text-muted sm:text-[17px]">
-            forkable recommends GitHub repos you&apos;d actually use, and open issues you could
+            forklabs recommends GitHub repos you&apos;d actually use, and open issues you could
             realistically get merged in languages you write yourself. Every pick says why.
           </p>
           <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
@@ -76,7 +76,7 @@ export default function Home() {
             <div className="flex flex-col gap-4 border-b border-line p-6 sm:flex-row sm:items-end sm:justify-between sm:p-10">
               <h2 className="headline max-w-[16ch] text-[34px] sm:text-[48px]">Two jobs, one feed.</h2>
               <p className="max-w-[26rem] text-[15px] leading-relaxed text-muted">
-                GitHub&apos;s feed ranks by popularity. forkable ranks by fit: what you&apos;d use,
+                GitHub&apos;s feed ranks by popularity. forklabs ranks by fit: what you&apos;d use,
                 and where a pull request from you would actually land.
               </p>
             </div>
@@ -151,7 +151,7 @@ export default function Home() {
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-6 text-sm text-muted sm:px-8">
           <span className="flex items-center gap-2">
-            <ForkMark className="h-4 w-4" /> forkable
+            <ForkMark className="h-4 w-4" /> forklabs
           </span>
           <span>Built on public GitHub data.</span>
           <Link href="/login" className="hover:text-fg">

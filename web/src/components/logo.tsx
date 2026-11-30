@@ -16,9 +16,9 @@ export function ForkMark({ className = "h-5 w-5" }: { className?: string }) {
 
 export function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-2 text-fg" aria-label="forkable home">
+    <Link href="/" className="flex items-center gap-2 text-fg" aria-label="forklabs home">
       <ForkMark />
-      <span className="font-mono text-[15px] font-medium tracking-tight">forkable</span>
+      <span className="font-mono text-[15px] font-medium tracking-tight">forklabs</span>
     </Link>
   );
 }

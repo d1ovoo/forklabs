@@ -1,5 +1,5 @@
 {
-  "name": "forkable",
+  "name": "forklabs",
   "private": true,
   "description": "Find GitHub projects worth using, and projects you could actually contribute to.",
   "packageManager": "pnpm@12.15.0",

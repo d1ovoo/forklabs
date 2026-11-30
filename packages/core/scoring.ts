@@ -1,5 +1,5 @@
 /**
- * Every scoring weight and formula in forkable lives in this file (docs/SPEC.md §3, §5, §6).
+ * Every scoring weight and formula in forklabs lives in this file (docs/SPEC.md §3, §5, §6).
  * Both `web` and `pipeline` import from here, so there is exactly one place to tune them.
  *
  * Formulas are added alongside the feature that needs them (build order in SPEC §9).

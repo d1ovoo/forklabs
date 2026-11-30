@@ -14,7 +14,7 @@ export default function LoginPage() {
         <div className="flex flex-1 items-center justify-center py-12">
           <div className="w-full max-w-[400px] rounded-xl border border-line bg-surface">
             <div className="p-7 sm:p-8">
-              <h1 className="text-2xl font-semibold tracking-tight">Sign in to forkable</h1>
+              <h1 className="text-2xl font-semibold tracking-tight">Sign in to forklabs</h1>
               <p className="mt-2 text-[15px] leading-relaxed text-muted">
                 We use your GitHub account to see which languages you write and what you&apos;ve
                 starred. That gives your first feed a head start.

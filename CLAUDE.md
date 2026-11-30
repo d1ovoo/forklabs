@@ -1,4 +1,4 @@
-# forkable
+# forklabs
 
 A website that recommends GitHub projects to **use** or to **contribute to**. It is built to fix GitHub's popularity-driven feed. The full design is in `docs/SPEC.md`. Read it before starting any feature, and keep it updated when a decision changes.
 

@@ -1,11 +1,11 @@
-# forkable: design spec
+# forklabs: design spec
 
 ## 1. Problem and goal
 GitHub's feed ranks mostly by popularity and social signals (what people you follow starred, what's trending). That's bad for two jobs:
 1. **Use:** finding tools or projects *I* would actually use.
 2. **Contribute:** finding projects where *I* could realistically get a PR merged, in a language I can write myself.
 
-Most existing discovery tools only try job 1. forkable does both, and job 2 is what sets it apart.
+Most existing discovery tools only try job 1. forklabs does both, and job 2 is what sets it apart.
 
 Each recommendation is a card that shows **why** it was picked, e.g. "matches your interest in CLI tools · Python · maintainer replies in ~2 days · 3 approachable issues".
 
@@ -162,7 +162,7 @@ Update the interest vector (Rocchio): `v ← normalize(v + 0.1·saved − 0.05·
 **Not in MVP:** email digests, social features, private repos, an in-app issue client, mobile app.
 
 ## 10. Open questions (ask me before deciding)
-- ~~Final project name~~ Decided: **forkable**. Domain still open.
+- ~~Final project name~~ Decided: **forklabs**, served at https://forklabs.vercel.app (no custom domain yet).
 - Whether non-logged-in visitors get a generic demo feed.
 - Topic chip list (above is a first draft).
 

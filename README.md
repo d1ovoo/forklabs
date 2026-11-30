@@ -1,4 +1,4 @@
-# forkable
+# forklabs
 
 Recommends GitHub projects to **use**, and projects (with specific issues) you could realistically **contribute** to, in languages you write yourself. Every recommendation says why it was picked.
 
