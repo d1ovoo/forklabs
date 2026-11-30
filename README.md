@@ -37,4 +37,4 @@ Other scripts: `pnpm typecheck`, `pnpm lint`, `pnpm build`, `pnpm nightly` (pipe
 
 ## Build order
 
-Following SPEC §9. Done: **1. skeleton + GitHub sign-in** (deploy pending). Next: **2. pipeline v0**.
+Following SPEC §9. Done: **1. skeleton + GitHub sign-in** (live at https://forkable-dovo26340-5701.vercel.app). Next: **2. pipeline v0**.
