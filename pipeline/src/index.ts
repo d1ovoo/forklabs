@@ -37,7 +37,7 @@ import { fetchActivity, fetchStarCounts, screenRepos } from "./github/verify";
 import { decide, trimToCap, upkeep, type RepoRow } from "./pool";
 import { cleanReadme, embeddingInput } from "./readme";
 import { runShowHnStage } from "./showhn";
-import { log } from "./util";
+import { chunk, log } from "./util";
 
 const { values: args } = parseArgs({
   options: {
@@ -124,7 +124,7 @@ async function main() {
     const dueIds = new Set(dueMembers.map((r) => r.node_id));
     const screenIds = seenMembers.map((r) => r.node_id).filter((id) => !dueIds.has(id));
     log("screen", `screening ${screenIds.length} pool members`, { new: fresh.length, skippedRecentlyRejected: skip.size, seenMembers: seenMembers.length, dueMembers: dueMembers.length });
-    const { found: screenedList, missing } = await screenRepos(screenIds);
+    const { found: screenedList, missing } = await screenRepos(screenIds, Date.now() + config.screen.budgetMinutes * 60_000);
     const screened = new Map(screenedList.map((s) => [s.nodeId, s]));
 
     // ── commit history, best candidates first, within the budget ───────────
@@ -317,16 +317,22 @@ ${readme}`);
       }
       log("enrich", `${ready.length} ready to embed`, embedStats);
 
-      const vectors = await embedTexts(ready.map((x) => x.text));
-      const embeddedAt = new Date().toISOString();
-      const rows = ready.map((x, i) => ({ ...x.row, embedded_at: embeddedAt, embedding: vectors[i]! }));
-      embedStats.embedded = rows.length;
       if (db) {
-        await store.upsertEmbedded(db, rows);
         // "Has a README" means a real, living one: drop the rest and don't re-check them for a while.
         await store.deleteRepos(db, turnedAway.map((t) => t.id));
         await store.recordRejections(db, turnedAway, now);
-      } else {
+      }
+      // Embed and save in chunks, so a run stopped at the time limit keeps what it finished.
+      const rows: (RepoRow & { embedding: number[]; embedded_at: string })[] = [];
+      for (const part of chunk(ready, config.embed.saveEvery)) {
+        const vectors = await embedTexts(part.map((x) => x.text));
+        const embeddedAt = new Date().toISOString();
+        const done = part.map((x, i) => ({ ...x.row, embedded_at: embeddedAt, embedding: vectors[i]! }));
+        if (db) await store.upsertEmbedded(db, done);
+        else rows.push(...done);
+        embedStats.embedded += done.length;
+      }
+      if (!db) {
         await writeDryRun({
           stats: { ...stats, embed: embedStats },
           sample: rows.slice(0, 30).map(({ embedding, ...r }) => ({ ...r, embeddingHead: embedding.slice(0, 4), text: ready.find((x) => x.row.id === r.id)?.text.slice(0, 300) })),

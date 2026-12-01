@@ -113,12 +113,17 @@ async function screenBatch(ids: string[]): Promise<{ found: Screened[]; missing:
 }
 
 /** `missing` = ids GitHub says no longer exist (deleted, or made private). */
-export async function screenRepos(nodeIds: string[]) {
+/**
+ * Light re-check of pool members. Stops starting new batches at `deadline`: members left out are
+ * kept as they are and get the cheap star-count upkeep instead (their monthly re-verify still comes).
+ */
+export async function screenRepos(nodeIds: string[], deadline = Infinity) {
   const found: Screened[] = [];
   const missing: string[] = [];
   const batches = chunk(nodeIds, config.screen.batchSize);
   let done = 0;
   await mapLimit(batches, config.screen.concurrency, async (ids) => {
+    if (Date.now() > deadline) return;
     const r = await screenBatch(ids);
     found.push(...r.found);
     missing.push(...r.missing);

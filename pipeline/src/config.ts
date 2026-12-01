@@ -35,7 +35,7 @@ export const config = {
    * Flags + stars + top-level files, for pool members seen tonight. One request at a time:
    * parallel heavy queries trip GitHub's secondary rate limit (5-minute waits).
    */
-  screen: { batchSize: 25, concurrency: 1 },
+  screen: { batchSize: 25, concurrency: 1, budgetMinutes: 40 },
   /**
    * Commit history: ~0.2 s of GitHub server time per repo, and GraphQL server time is itself
    * rate-limited, so one stream of small batches under a nightly time budget.
@@ -57,7 +57,8 @@ export const config = {
     fetchBudgetMinutes: 10,
   },
   enrich: { batchSize: 20, concurrency: 3 },
-  embed: { model: EMBEDDING_MODEL, dtype: "fp32" as const, batchSize: 32, inputChars: 3_000 },
+  /** saveEvery: vectors are written in chunks this big, so a stopped run keeps its progress. */
+  embed: { model: EMBEDDING_MODEL, dtype: "fp32" as const, batchSize: 32, inputChars: 3_000, saveEvery: 640 },
   db: { pageSize: 1_000, writeBatch: 500 },
   /** First run (no previous run recorded) looks back this far. */
   defaultLookbackHours: 24,
