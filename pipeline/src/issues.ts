@@ -51,6 +51,16 @@ function userPrompt(repo: { full_name: string; primary_lang: string | null }, is
   return `Repository: ${repo.full_name} (main language: ${repo.primary_lang ?? "unknown"})\n\n${parts.join("\n\n")}`;
 }
 
+/**
+ * Nearest repos, reordered so those in a language the user writes come first (nearest-first
+ * within each group). Issues there are the ones most likely to pass the user's level filter.
+ */
+export function languagesFirst(rows: { id: number; primary_lang: string | null }[], writes: ReadonlySet<string>): number[] {
+  const mine = rows.filter((r) => r.primary_lang && writes.has(r.primary_lang.toLowerCase()));
+  const rest = rows.filter((r) => !mine.includes(r));
+  return [...mine, ...rest].map((r) => Number(r.id));
+}
+
 export async function runIssueStage(db: Db, llm: Llm | null, nodeIdOf: Map<number, string>, now: Date) {
   // 1. Candidate repos: each user's nearest repos, interleaved so everyone gets coverage.
   // Every user can open the Contribute view, so everyone with an interest vector gets issues.
@@ -67,18 +77,24 @@ export async function runIssueStage(db: Db, llm: Llm | null, nodeIdOf: Map<numbe
     if (!interest) continue;
     // Skip repos this user already acted on or was shown in Contribute, so scoring moves on to
     // the next-nearest repos and the endless feed keeps having issues to show.
-    const [{ data: fb }, { data: cache }] = await Promise.all([
+    const [{ data: fb }, { data: cache }, { data: levels }, { data: stack }] = await Promise.all([
       db.from("feedback").select("repo_id").eq("user_id", u.id),
       db.from("feed_cache").select("shown_ids").eq("user_id", u.id).eq("mode", "contribute").maybeSingle(),
+      db.from("user_skill_levels").select("skill").eq("user_id", u.id),
+      db.from("user_skills").select("detected_stack").eq("user_id", u.id).maybeSingle(),
+    ]);
+    const writes = new Set([
+      ...(levels ?? []).map((l) => String(l.skill).toLowerCase()),
+      ...Object.keys((stack?.detected_stack as Record<string, number> | null) ?? {}).map((k) => k.toLowerCase()),
     ]);
     const seen = [...new Set([...(fb ?? []).map((f) => Number(f.repo_id)), ...((cache?.shown_ids as number[] | null) ?? []).map(Number)])];
     const { data } = await db.rpc("feed_candidates", {
       query: interest,
-      match_count: config.issues.reposPerUser,
+      match_count: config.issues.reposPerUser * 3, // a wider net, then languages the user writes first
       exclude: seen,
       content_langs: (u.content_langs as string[] | null) ?? ["en"],
     });
-    lists.push(((data ?? []) as { id: number }[]).map((r) => Number(r.id)));
+    lists.push(languagesFirst((data ?? []) as { id: number; primary_lang: string | null }[], writes).slice(0, config.issues.reposPerUser));
   }
   const order: number[] = [];
   for (let k = 0; k < config.issues.reposPerUser; k++) for (const l of lists) if (l[k] !== undefined && !order.includes(l[k]!)) order.push(l[k]!);

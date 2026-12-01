@@ -123,7 +123,7 @@ Shrink toward a prior so that small samples don't produce extreme scores:
 {"scope": 1-5, "clarity": 1-5, "codebase_knowledge_needed": 1-5,
  "skills": ["python", "react", ...], "summary": "one line", "is_actionable": true}
 ```
-- Model: Groq free tier; the pipeline picks the Qwen model the key can use (Qwen 3.8 27B as of Dec 2026) unless `LLM_MODEL` is set. Budget 150K tokens/day, paced at 5K tokens/minute; when it runs out the rest is scored the next night. Candidate repos: each onboarded user's 60 nearest pool repos (interleaved across users), up to 8 eligible open issues each.
+- Model: Groq free tier; the pipeline picks the Qwen model the key can use (Qwen 3.8 27B as of Dec 2026) unless `LLM_MODEL` is set. Budget 190K tokens/day (Groq allows ~200K), paced at 5K tokens/minute; when it runs out the rest is scored the next night. Candidate repos: for each onboarded user, the 100 nearest pool repos they haven't already seen or acted on, taken from the nearest 300 with **repos in languages the user writes first** (interleaved across users). Up to 8 eligible open issues each, **newcomer-labelled ones first** (good first issue, beginner, easy, help wanted, docs; fetched with a separate label query so they aren't missed among the 20 most recent).
 - Put **5–10 issues in one call** (title + first ~800 chars of body + label names + comment count). Validate the JSON, retry once, and skip on failure.
 - Skip issues that are assigned, have an open linked PR, are older than 1 year with no activity, or are discussions/questions (`is_actionable=false`).
 - `issue_score = mean(scope_small, clarity, 6 − codebase_knowledge_needed) / 5`.

@@ -4,23 +4,37 @@ import { config } from "../config";
 import { chunk, log } from "../util";
 import { graphql } from "./client";
 
+/**
+ * Labels maintainers use for newcomer work. GitHub's label filter matches exact names, so common
+ * spellings are listed; the rater sees labelled issues first, since those are the ones most likely
+ * to reach a beginner's deck.
+ */
+export const STARTER_LABELS = [
+  "good first issue", "good-first-issue", "Good First Issue", "good first contribution", "first-timers-only",
+  "beginner", "beginner-friendly", "easy", "starter", "help wanted", "help-wanted", "Help Wanted",
+  "documentation", "docs",
+];
+
+const ISSUE_FIELDS = /* GraphQL */ `
+  nodes {
+    databaseId number title url body updatedAt
+    author { login }
+    labels(first: 8) { nodes { name } }
+    comments { totalCount }
+    assignees { totalCount }
+    closedByPullRequestsReferences(first: 3, includeClosedPrs: false) { totalCount }
+  }
+`;
+
 const ISSUES_QUERY = /* GraphQL */ `
-  query OpenIssues($ids: [ID!]!) {
+  query OpenIssues($ids: [ID!]!, $starter: [String!]) {
     rateLimit { cost remaining }
     nodes(ids: $ids) {
       ... on Repository {
         id
         databaseId
-        issues(states: OPEN, first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) {
-          nodes {
-            databaseId number title url body updatedAt
-            author { login }
-            labels(first: 8) { nodes { name } }
-            comments { totalCount }
-            assignees { totalCount }
-            closedByPullRequestsReferences(first: 3, includeClosedPrs: false) { totalCount }
-          }
-        }
+        starter: issues(states: OPEN, labels: $starter, first: 10, orderBy: { field: UPDATED_AT, direction: DESC }) { ${ISSUE_FIELDS} }
+        recent: issues(states: OPEN, first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { ${ISSUE_FIELDS} }
       }
     }
   }
@@ -64,23 +78,44 @@ export function eligible(i: RawIssue, now: Date): boolean {
   return true;
 }
 
+/** 2 = newcomer label, 1 = help wanted / docs, 0 = anything else. */
+export function starterRank(labels: readonly string[]): number {
+  let best = 0;
+  for (const raw of labels) {
+    const l = raw.toLowerCase();
+    if (/good[\s-]*first|first[\s-]*timer|beginner|\beasy\b|starter|newcomer/.test(l)) return 2;
+    if (/help[\s-]*wanted|\bdocs?\b|documentation/.test(l)) best = 1;
+  }
+  return best;
+}
+
+/** The issues worth rating for one repo: eligible ones, labelled newcomer work first, then most recent. */
+export function pickForRating(issues: RawIssue[], now: Date, n: number): RawIssue[] {
+  const seen = new Set<number>();
+  return issues
+    .filter((i) => (seen.has(i.databaseId) ? false : (seen.add(i.databaseId), true)))
+    .filter((i) => eligible(i, now))
+    .map((i, k) => ({ i, k, rank: starterRank(i.labels.nodes.map((l) => l.name)) }))
+    .sort((a, b) => b.rank - a.rank || a.k - b.k)
+    .slice(0, n)
+    .map((x) => x.i);
+}
+
 export async function fetchOpenIssues(nodeIds: string[], now: Date, deadline: number) {
   const out = new Map<number, OpenIssue[]>(); // repo databaseId → its eligible open issues
   for (const ids of chunk(nodeIds, config.issues.reposPerCall)) {
     if (Date.now() > deadline) break;
     try {
-      const res = await graphql<{ nodes: ({ id: string; databaseId: number; issues: { nodes: RawIssue[] } } | null)[] }>(
+      const res = await graphql<{ nodes: ({ id: string; databaseId: number; starter: { nodes: RawIssue[] }; recent: { nodes: RawIssue[] } } | null)[] }>(
         ISSUES_QUERY,
-        { ids },
+        { ids, starter: STARTER_LABELS },
         { retries: 1 },
       );
       for (const repo of res.data?.nodes ?? []) {
         if (!repo?.databaseId) continue;
         out.set(
           repo.databaseId,
-          repo.issues.nodes
-            .filter((i) => eligible(i, now))
-            .slice(0, config.issues.issuesPerRepo)
+          pickForRating([...repo.starter.nodes, ...repo.recent.nodes], now, config.issues.issuesPerRepo)
             .map((i) => ({
               id: i.databaseId,
               repoId: repo.databaseId,

@@ -45,7 +45,7 @@ export const config = {
   /** Project health (SPEC §6.3): heavy nested query, small sequential batches, refreshed every two weeks. */
   health: { batchSize: 5, budgetMinutes: 20, refreshAfterDays: 14 },
   /** Groq free tier: ~200K tokens/day is the real limit (SPEC §8). Keep headroom. */
-  llm: { dailyTokenBudget: 150_000, tokensPerMinute: 5_000, maxOutputTokens: 1_600 },
+  llm: { dailyTokenBudget: 190_000, tokensPerMinute: 5_000, maxOutputTokens: 1_600 },
   /** Contribute mode issues (SPEC §6.4). */
   issues: {
     /** Each user's nearest unseen repos get their issues looked at (feeds the endless Contribute deck). */
