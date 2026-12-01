@@ -55,6 +55,12 @@ describe("feedback fixes", () => {
   it("a young small repo is early", () => {
     expect(isEarly(new Date("2026-11-01"), 80, now)).toBe(true);
   });
+  it("tightened: 45 days old or 200 stars is no longer early", () => {
+    expect(isEarly(new Date("2026-10-16"), 80, now)).toBe(false);
+    expect(isEarly(new Date("2026-11-01"), 200, now)).toBe(false);
+    expect(isEarly(new Date("2026-09-01"), 80, now)).toBe(false);
+    expect(isEarly(new Date("2026-11-01"), 500, now)).toBe(false);
+  });
   it("balanced pushes famous repos down more than small ones", () => {
     expect(popularityPenalty(46_000, "balanced")).toBeGreaterThan(popularityPenalty(80, "balanced"));
     expect(popularityPenalty(46_000, "popular")).toBe(0);

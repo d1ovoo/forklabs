@@ -111,7 +111,7 @@ Signals (from the GitHub API for pool repos only; GH Archive no longer carries t
 Shrink toward a prior so that small samples don't produce extreme scores:
 `metric_shrunk = (k·prior + n·observed) / (k + n)` with `prior = 0.5`, `k = 5`, where `n` = number of outside interactions.
 
-**Early project** = fewer than 1,000 stars (user feedback: a 46k-star repo created last month isn't "early") *and* either younger than 120 days *or* < 5 outside interactions. These get an **"Early project"** badge, and their health score uses only `activity`, `maintainer_response` on whatever exists, `tone` and `approachability`. Contributor stats are ignored. Some users will specifically prefer these: in a small project a contribution is more visible and gets reviewed faster.
+**Early project** = fewer than 150 stars *and* either younger than 30 days *or* < 5 outside interactions. (Tightened from user feedback: a 46k-star repo got it, then "< 1,000 stars, < 120 days" covered half the pool, which leans young because discovery follows recent pushes; now about 15%.) These get an **"Early project"** badge, and their health score uses only `activity`, `maintainer_response` on whatever exists, `tone` and `approachability`. Contributor stats are ignored. Some users will specifically prefer these: in a small project a contribution is more visible and gets reviewed faster.
 
 ### 6.4 Issue scoring (LLM, Contribute mode)
 **Don't depend on labels.** Many good issues in young repos have none. For each candidate issue, the LLM returns JSON:

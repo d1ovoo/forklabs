@@ -73,7 +73,7 @@ describe("computeHealth", () => {
 
 describe("isEarly with outside interactions", () => {
   it("an old small repo with almost no outsiders is early", () => {
-    expect(isEarly(new Date("2022-01-01"), 200, now, 2)).toBe(true);
+    expect(isEarly(new Date("2022-01-01"), 120, now, 2)).toBe(true);
   });
   it("but never a big one", () => {
     expect(isEarly(new Date("2022-01-01"), 5000, now, 0)).toBe(false);

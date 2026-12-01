@@ -130,8 +130,13 @@ export function discoveryPrior(r: { stars: number; hasDescription: boolean; topi
   );
 }
 
-/** A repo this popular isn't "early", however young (user feedback: a 46k-star repo got the badge). */
-export const EARLY_PROJECT_MAX_STARS = 1000;
+/**
+ * The Early project badge is for genuinely new, small projects. Tightened twice from user feedback:
+ * first a 46k-star repo got it, then "< 1,000 stars, < 120 days" covered half the pool and "< 300, < 60" a third
+ * (the pool leans young because discovery follows recent pushes). Now ~15%.
+ */
+export const EARLY_PROJECT_MAX_STARS = 150;
+export const EARLY_BADGE_MAX_AGE_DAYS = 30;
 
 /**
  * Early project (SPEC §6.3): still small, and either young or with few outside contributors so far.
@@ -139,7 +144,7 @@ export const EARLY_PROJECT_MAX_STARS = 1000;
  */
 export function isEarly(createdAt: Date, stars: number, now: Date, nOutside?: number): boolean {
   if (stars >= EARLY_PROJECT_MAX_STARS) return false;
-  return daysBetween(createdAt, now) < EARLY_PROJECT_MAX_AGE_DAYS || (nOutside !== undefined && nOutside < EARLY_PROJECT_MIN_OUTSIDE_INTERACTIONS);
+  return daysBetween(createdAt, now) < EARLY_BADGE_MAX_AGE_DAYS || (nOutside !== undefined && nOutside < EARLY_PROJECT_MIN_OUTSIDE_INTERACTIONS);
 }
 
 // ── §6.3: project health ─────────────────────────────────────────────────────
