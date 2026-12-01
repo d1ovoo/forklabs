@@ -12,7 +12,7 @@ import { graphql } from "./client";
 export const STARTER_LABELS = [
   "good first issue", "good-first-issue", "Good First Issue", "good first contribution", "first-timers-only",
   "beginner", "beginner-friendly", "easy", "starter", "help wanted", "help-wanted", "Help Wanted",
-  "documentation", "docs",
+  "documentation", "docs", "Documentation", "Contributor Friendly", "contributor friendly", "up-for-grabs",
 ];
 
 const ISSUE_FIELDS = /* GraphQL */ `
@@ -83,7 +83,7 @@ export function starterRank(labels: readonly string[]): number {
   let best = 0;
   for (const raw of labels) {
     const l = raw.toLowerCase();
-    if (/good[\s-]*first|first[\s-]*timer|beginner|\beasy\b|starter|newcomer/.test(l)) return 2;
+    if (/good[\s-]*first|first[\s-]*timer|beginner|\beasy\b|starter|newcomer|contributor[\s-]*friendly/.test(l)) return 2;
     if (/help[\s-]*wanted|\bdocs?\b|documentation/.test(l)) best = 1;
   }
   return best;

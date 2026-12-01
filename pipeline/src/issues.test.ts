@@ -67,6 +67,7 @@ describe("newcomer issues first", () => {
     expect(starterRank(["good-first-issue", "bug"])).toBe(2);
     expect(starterRank(["help wanted"])).toBe(1);
     expect(starterRank(["docs"])).toBe(1);
+    expect(starterRank(["Contributor Friendly"])).toBe(2);
     expect(starterRank(["bug", "uneasy"])).toBe(0);
   });
   it("puts labelled issues first, dedupes, keeps recency within a rank", () => {
