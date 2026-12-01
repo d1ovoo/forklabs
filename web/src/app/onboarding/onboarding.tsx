@@ -32,7 +32,7 @@ export function Onboarding({ chips, detected, imported, initial }: Props) {
     Object.fromEntries(Object.entries(initial.levels).filter(([, v]) => v.kind === "confirmed").map(([k, v]) => [k, v.level])),
   );
   const [skillPhase, setSkillPhase] = useState<"pick" | "level">("pick");
-  const [mode, setMode] = useState<Mode | null>(initial.mode);
+  const [mode, setMode] = useState<Mode | null>(initial.mode ?? "contribute");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 

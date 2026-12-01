@@ -1,6 +1,10 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { MODES, type Mode } from "@forklabs/core";
+import { getCurrentUser } from "@/lib/auth";
+import { getFeedPage, loadProfilePrefs, type FeedFilters, type FeedPage } from "@/lib/feed";
 import { createClient } from "@/lib/supabase/server";
 
 const REASONS = ["topic", "language", "too_hard", "inactive"] as const;
@@ -67,4 +71,15 @@ export async function dismissLevelSuggestion(skill: string, level: 1 | 2 | 3): P
   list.add(`${skill.toLowerCase()}:${level}`);
   const { error } = await supabase.from("user_skills").upsert({ user_id: userId, dismissed_suggestions: [...list] }, { onConflict: "user_id" });
   return { ok: !error };
+}
+
+/** Next page of the swipe deck (lib/feed.ts getFeedPage). */
+export async function loadFeedPage(view: Mode, cursor: number, filters: FeedFilters): Promise<FeedPage | null> {
+  if (!MODES.includes(view) || !Number.isSafeInteger(cursor) || cursor < 0) return null;
+  const clean = (xs: unknown) => (Array.isArray(xs) ? xs.filter((x): x is string => typeof x === "string" && x.length <= 60).slice(0, 20) : []);
+  const user = await getCurrentUser();
+  const supabase = await createClient();
+  const loaded = await loadProfilePrefs(supabase, user.id, (await headers()).get("user-agent"));
+  if (!loaded) return null;
+  return getFeedPage(supabase, user.id, user.githubLogin, view, loaded.prefs, cursor, { langs: clean(filters?.langs), topics: clean(filters?.topics) });
 }

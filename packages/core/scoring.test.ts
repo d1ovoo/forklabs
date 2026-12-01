@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  withShowHn,
   POPULAR_MIN_STARS_PER_30D,
   detectedStack,
   freshnessScore,
@@ -170,5 +171,13 @@ describe("whyLine", () => {
   });
   it("stays short when little is known", () => {
     expect(whyLine({ topic: null, tasteMatch: false, language: null, writesLanguage: false, pushedAt: null, velocity30d: null, now })).toBe("");
+  });
+});
+
+describe("withShowHn", () => {
+  it("nudges Show HN repos a little in both views and leaves others alone", () => {
+    expect(withShowHn(0.5, "use", false)).toBe(0.5);
+    expect(withShowHn(0.5, "use", true)).toBeCloseTo(0.55);
+    expect(withShowHn(0.5, "contribute", true)).toBeCloseTo(0.575);
   });
 });

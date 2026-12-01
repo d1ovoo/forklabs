@@ -118,8 +118,17 @@
   stroke-dasharray: var(--len, 400);
   animation: draw 1.6s cubic-bezier(.6,0,.2,1) 0.4s both;
 }
+/* Swipe deck: the next card rises in from below, the previous one drops in from above. */
+@keyframes deck-in-up {
+  from { transform: translateY(40px) scale(0.97); }
+}
+@keyframes deck-in-down {
+  from { transform: translateY(-40px) scale(0.97); }
+}
+.deck-in-up { animation: deck-in-up 220ms cubic-bezier(.2,.7,.2,1); }
+.deck-in-down { animation: deck-in-down 220ms cubic-bezier(.2,.7,.2,1); }
 @media (prefers-reduced-motion: reduce) {
-  .float-a, .float-b, .pulse-node, .draw-fork { animation: none; }
+  .float-a, .float-b, .pulse-node, .draw-fork, .deck-in-up, .deck-in-down { animation: none; }
 }
 
 

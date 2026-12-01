@@ -3,6 +3,7 @@
  *
  *   chips     keep topic_chips (onboarding) in sync with packages/core/chips.ts, embedded
  *   discover  GitHub Search: repos (≥5 stars, not fork/archived/mirror/template) pushed since the last run
+ *   show hn   Show HN posts linking to GitHub (HN Algolia API); unknown repos join the finds
  *   filter    junk patterns (dotfiles, awesome lists, homework, spam…) on search metadata
  *   screen    GraphQL, cheap: flags, stars, README for new finds, pool members seen tonight, members due a re-check
  *   history   GraphQL, rate-limited: non-bot push days from recent commits, best candidates first, under a time budget
@@ -35,6 +36,7 @@ import { discoverPushedRepos, type SearchRepo } from "./github/search";
 import { fetchActivity, fetchStarCounts, screenRepos } from "./github/verify";
 import { decide, trimToCap, upkeep, type RepoRow } from "./pool";
 import { cleanReadme, embeddingInput } from "./readme";
+import { runShowHnStage } from "./showhn";
 import { log } from "./util";
 
 const { values: args } = parseArgs({
@@ -77,6 +79,25 @@ async function main() {
     stats.discover = { repos: found.size, ...discoverStats };
     log("discover", `${found.size} repos`, discoverStats);
 
+    // ── Show HN: posts linking to GitHub; unknown repos join tonight's finds ──
+    const pool = db ? await store.loadPool(db) : new Map<number, RepoRow>();
+    const rejectedSince = new Date(now.getTime() - config.pool.recheckRejectedAfterDays * DAY_MS);
+    let showHnIds = new Set<number>();
+    const showHnFinds = new Set<number>();
+    try {
+      const hn = await runShowHnStage(db, now, new Set(pool.keys()), (ids) => (db && ids.length ? store.recentlyRejected(db, ids, rejectedSince) : Promise.resolve(new Set<number>())));
+      for (const r of hn.repos) {
+        if (!found.has(r.id)) found.set(r.id, r);
+        showHnFinds.add(r.id);
+      }
+      showHnIds = hn.ids;
+      stats.showHn = hn.stats;
+    } catch (err) {
+      // A source being down must not cost the night: GitHub discovery carries on alone.
+      stats.showHn = { error: String(err) };
+      log("showhn", "skipped", { error: String(err) });
+    }
+
     const rejected: Record<string, number> = {};
     const junk = new Map<number, JunkVerdict>();
     for (const r of found.values()) {
@@ -87,11 +108,10 @@ async function main() {
     const clean = [...found.values()].filter((r) => junk.get(r.id)!.verdict !== "junk");
 
     // ── who gets screened ───────────────────────────────────────────────────
-    const pool = db ? await store.loadPool(db) : new Map<number, RepoRow>();
     const newFinds = clean.filter((r) => !pool.has(r.id));
     const skip =
       db && newFinds.length
-        ? await store.recentlyRejected(db, newFinds.map((r) => r.id), new Date(now.getTime() - config.pool.recheckRejectedAfterDays * DAY_MS))
+        ? await store.recentlyRejected(db, newFinds.map((r) => r.id), rejectedSince)
         : new Set<number>();
     const fresh = newFinds.filter((r) => !skip.has(r.id));
     const seenMembers = clean.filter((r) => pool.has(r.id));
@@ -121,7 +141,7 @@ async function main() {
     const queue = [
       ...dueMembers.map((r) => r.node_id),
       ...fresh
-        .sort((a, b) => prior(b) - prior(a))
+        .sort((a, b) => prior(b) + (showHnFinds.has(b.id) ? 1 : 0) - prior(a) - (showHnFinds.has(a.id) ? 1 : 0)) // Show HN first
         .map((r) => r.node_id),
     ];
     const budgetMs = (num(args["history-minutes"]) ?? config.history.budgetMinutes) * 60_000;
@@ -177,7 +197,7 @@ async function main() {
     }
 
     // ── cap + write ─────────────────────────────────────────────────────────
-    const { keep, drop: overCap } = trimToCap(kept, new Set(pool.keys()), config.pool.cap);
+    const { keep, drop: overCap } = trimToCap(kept, new Set(pool.keys()), config.pool.cap, showHnIds);
     for (const r of overCap) if (pool.has(r.id)) drop.add(r.id);
     const doors: Record<string, number> = {};
     for (const r of keep) tally(doors, r.pool_door);

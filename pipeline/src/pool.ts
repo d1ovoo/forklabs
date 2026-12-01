@@ -4,6 +4,7 @@
  */
 import {
   POOL_INCUMBENT_BONUS,
+  SHOW_HN_POOL_BONUS,
   STAR_HISTORY_DAYS,
   isEarly,
   poolDoor,
@@ -174,10 +175,13 @@ export function upkeep(e: RepoRow, stars: number, now: Date): RepoRow | null {
   };
 }
 
-/** Keep the top `cap` by priority. Incumbents get a small bonus so near-ties don't churn embeddings. */
-export function trimToCap(rows: RepoRow[], incumbents: ReadonlySet<number>, cap: number) {
+/**
+ * Keep the top `cap` by priority. Incumbents get a small bonus so near-ties don't churn embeddings;
+ * Show HN repos get one so they keep their seat.
+ */
+export function trimToCap(rows: RepoRow[], incumbents: ReadonlySet<number>, cap: number, showHn: ReadonlySet<number> = new Set()) {
   const ranked = rows
-    .map((r) => ({ r, score: r.pool_priority + (incumbents.has(r.id) ? POOL_INCUMBENT_BONUS : 0) }))
+    .map((r) => ({ r, score: r.pool_priority + (incumbents.has(r.id) ? POOL_INCUMBENT_BONUS : 0) + (showHn.has(r.id) ? SHOW_HN_POOL_BONUS : 0) }))
     .sort((a, b) => b.score - a.score || a.r.id - b.r.id);
   return { keep: ranked.slice(0, cap).map((x) => x.r), drop: ranked.slice(cap).map((x) => x.r) };
 }

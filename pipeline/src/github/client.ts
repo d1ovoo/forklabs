@@ -112,3 +112,16 @@ export async function graphql<T>(
     throw new GitHubError(`GraphQL: ${message.slice(0, 300)}`, 200);
   }
 }
+
+// ── REST repo lookup (core limit, 5,000/hour) ────────────────────────────────
+
+/** One repo by owner/name, or null when it's gone, private or renamed away. */
+export async function getRepo<T>(fullName: string): Promise<T | null> {
+  try {
+    const res = await request(`${API}/repos/${fullName}`, {}, 3);
+    return (await res.json()) as T;
+  } catch (err) {
+    if (err instanceof GitHubError && (err.status === 404 || err.status === 451 || err.status === 403)) return null;
+    throw err;
+  }
+}

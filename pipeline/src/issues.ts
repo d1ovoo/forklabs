@@ -65,10 +65,17 @@ export async function runIssueStage(db: Db, llm: Llm | null, nodeIdOf: Map<numbe
   for (const u of users ?? []) {
     const interest = vecOf.get(u.id as string);
     if (!interest) continue;
+    // Skip repos this user already acted on or was shown in Contribute, so scoring moves on to
+    // the next-nearest repos and the endless feed keeps having issues to show.
+    const [{ data: fb }, { data: cache }] = await Promise.all([
+      db.from("feedback").select("repo_id").eq("user_id", u.id),
+      db.from("feed_cache").select("shown_ids").eq("user_id", u.id).eq("mode", "contribute").maybeSingle(),
+    ]);
+    const seen = [...new Set([...(fb ?? []).map((f) => Number(f.repo_id)), ...((cache?.shown_ids as number[] | null) ?? []).map(Number)])];
     const { data } = await db.rpc("feed_candidates", {
       query: interest,
       match_count: config.issues.reposPerUser,
-      exclude: [],
+      exclude: seen,
       content_langs: (u.content_langs as string[] | null) ?? ["en"],
     });
     lists.push(((data ?? []) as { id: number }[]).map((r) => Number(r.id)));

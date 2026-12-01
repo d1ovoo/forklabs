@@ -51,6 +51,8 @@ export const POOL_PRIORITY_WEIGHTS = { pushDays: 0.35, stars: 0.25, velocity: 0.
 export const POOL_PUSH_DAYS_FULL = 20;
 /** Existing pool members get this bonus when trimming to the cap, so near-ties don't churn embeddings. */
 export const POOL_INCUMBENT_BONUS = 0.02;
+/** Repos posted as a Show HN keep their pool seat over near-ties: small and active is what we want. */
+export const SHOW_HN_POOL_BONUS = 0.1;
 
 const DAY_MS = 86_400_000;
 const daysBetween = (a: Date, b: Date) => (b.getTime() - a.getTime()) / DAY_MS;
@@ -276,9 +278,24 @@ export const USE_MODE_WEIGHTS = { interest: 0.6, quality: 0.25, freshness: 0.15 
 export const CONTRIBUTE_INTEREST_EXPONENT = 0.7;
 export const MMR_LAMBDA = 0.7;
 export const MMR_DIVERSIFY_TOP = 20;
-export const CARDS_PER_DAY = 20;
-/** Precomputed per user and mode into feed_cache. */
-export const FEED_CACHE_SIZE = 100;
+/**
+ * The feed is endless: each day the best FEED_CACHE_SIZE candidates are ranked once (ids only, in
+ * feed_cache) and the swipe deck loads them FEED_PAGE_SIZE at a time.
+ */
+export const FEED_CACHE_SIZE = 200;
+export const FEED_PAGE_SIZE = 8;
+
+/**
+ * Show HN repos (small, active, asking for feedback) get a small nudge, not a takeover.
+ * Use: added to the score. Contribute: multiplies it.
+ */
+export const SHOW_HN_USE_BOOST = 0.05;
+export const SHOW_HN_CONTRIBUTE_FACTOR = 1.15;
+
+export function withShowHn(score: number, mode: "use" | "contribute", onShowHn: boolean): number {
+  if (!onShowHn) return score;
+  return mode === "use" ? score + SHOW_HN_USE_BOOST : score * SHOW_HN_CONTRIBUTE_FACTOR;
+}
 
 // ── §6.6: feedback ───────────────────────────────────────────────────────────
 /** Rocchio: v ← normalize(v + saved·mean(saved) − dismissed·mean(dismissed)) */

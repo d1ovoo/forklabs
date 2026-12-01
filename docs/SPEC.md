@@ -11,10 +11,13 @@ Each recommendation is a card that shows **why** it was picked, e.g. "matches yo
 
 ## 2. Feed views
 Two separate views, switched with tabs on the feed (changed from the original Use / Contribute / Both modes after user feedback: a mixed feed was less useful than seeing each on its own):
+- **Contribute (default, the main focus):** recommends repos *together with* specific issues.
 - **Use:** recommends repos.
-- **Contribute:** recommends repos *together with* specific issues.
+- **Saved:** a grid of everything the user saved.
 
-Onboarding's last step only picks which view opens first; Settings can change it. Issues are scored for every onboarded user, since anyone can open Contribute.
+**Swipe deck (Dec 2026, user feedback: more options per day, less clicking):** Contribute and Use show one card at a time. Right = save, left = not for me (then an optional "why not" bar), up = next card, down = previous card. Desktop: drag, buttons, arrow keys (← → save/pass, ↓/↑ next/previous) or the scroll wheel. The feed is **endless**: each day the best 200 candidates are ranked once and the deck loads them 8 at a time until they run out. Language and topic chips above the deck filter the day's ranking.
+
+Onboarding's last step only picks which view opens first (Contribute preselected); Settings can change it. Issues are scored for every onboarded user, since anyone can open Contribute.
 
 ## 3. Onboarding (target: under 60 seconds, every step skippable except sign-in)
 
@@ -60,13 +63,14 @@ The level is a starting point. Feedback adjusts it later (§6.6). If someone kee
 Levels can be edited any time in Settings.
 
 ### Step 3: Starting view
-Use or Contribute (which tab opens first).
+Contribute (preselected) or Use: which tab opens first.
 
 ## 4. Data sources
 - **GitHub REST/GraphQL API** with a personal access token stored as a GitHub Actions secret (5,000 req/h REST, 5,000 points/h GraphQL, 30 searches/min). This is now the **only** activity source.
   - **Search API** finds repos pushed since the last run (`stars:>=5 fork:false archived:false mirror:false template:false pushed:A..B`), split into time slices because a query returns at most 1,000 results. ~34k repos are pushed per day, ~370 searches.
   - **GraphQL** (batched by node id) for README detection, flags, star counts, and commit history.
 - ~~GH Archive~~ **Dropped (Nov 2026).** GitHub trimmed public event payloads in Oct 2025 (PR events lost author and merged status) and stopped publishing `PushEvent`/`CreateEvent` to the public timeline between June and September 2026. An hourly archive file went from ~116 MB (Nov 2024) to ~5 MB (Nov 2026), ~1–4k events an hour, with no push data. It can't support "pushes on ≥ 3 days" or star velocity any more.
+- **Show HN (Dec 2026):** the free HN Algolia API (no key) lists Show HN posts. Posts from the last 90 days that link to a GitHub repo (in the URL or the text) are kept in `show_hn`. Unknown repos are looked up once on GitHub (REST, ≤ 600 a night) and join that night's discovery, so they pass the same junk, README, activity and pool rules as everything else; they jump the commit-history queue and get a pool-priority bonus (`SHOW_HN_POOL_BONUS`). In the feed they carry a "Show HN · N pts" badge linking to the discussion and a small boost (`withShowHn`: +0.05 in Use, ×1.15 in Contribute). ~150 Show HN posts a day, about a third with a GitHub repo.
 - GitHub also no longer lists stargazers or when each star happened (REST and GraphQL both return nothing), so **star velocity comes from our own nightly star-count snapshots**.
 
 ## 5. Nightly pipeline (GitHub Actions, Node 22 + TypeScript)
@@ -127,14 +131,14 @@ Shrink toward a prior so that small samples don't produce extreme scores:
 
 ### 6.5 Final ranking
 - **Use mode:** `score = 0.6·interest + 0.25·quality + 0.15·freshness`, where `quality` = normalized log star velocity plus README completeness.
-- **Contribute mode:** `score = interest^0.7 · max(skill, stretch_floor) · health · best_issue_score`. `stretch_floor` = 0.15; at most 3 Stretch cards a day; issues within one knowledge point of the user's max get a +0.08 rank bonus. Users who skipped the skills step are treated as Learning in their detected languages.
+- **Contribute mode:** `score = interest^0.7 · max(skill, stretch_floor) · health · best_issue_score`. `stretch_floor` = 0.15; at most 3 Stretch cards in any run of 20; issues within one knowledge point of the user's max get a +0.08 rank bonus. Users who skipped the skills step are treated as Learning in their detected languages.
 - Exclude repos already seen, dismissed, or owned by the user. Diversify the top 20 with **MMR** (λ = 0.7) so the feed isn't 20 near-identical repos.
 - **Feed preferences** (Settings, added after first user feedback):
   - **Project language:** each repo's README language is detected (script + English-stopword heuristic). Feeds and the swipe round are **English-only by default**; users can add Chinese, Japanese, Korean, Russian or other.
   - **Platform:** repos clearly tied to one desktop OS (e.g. "menu bar app for macOS") are hidden unless it's the user's OS. Defaults to the browser's OS; libraries and cross-platform tools always show.
   - **Discovery:** Popular / **Balanced (default)** / Hidden gems subtracts `w · min(log10(1+stars)/5, 1)` from the Use score (w = 0, 0.12, 0.3), so famous repos don't crowd out smaller ones.
 - **README preview:** clicking a card opens the repo's README in a side panel (raw CDN, cached, sanitised), with links to GitHub and the project's site.
-- Show **20 cards a day**, each with a one-line reason built from the strongest factors.
+- Every card has a one-line reason built from the strongest factors. The day's ranking (up to 200 repos) is cached as ids only; cards are filled in a page at a time, and only delivered cards count as "already seen" for later days. At most 3 Stretch cards in any run of 20.
 
 ### 6.6 Feedback
 Buttons: **Save**, **Not interested**, **Contributed / opened PR** (strong positive), and an optional "why not" (topic / language / too hard / inactive).
@@ -151,7 +155,8 @@ Update the interest vector (Rocchio): `v ← normalize(v + 0.1·saved − 0.05·
 - `repo_health` (repo_id, activity, maintainer_response_h, outside_review_rate, outside_merge_rate, approachability, tone, n_outside, health_score, computed_at)
 - `issues` (id, repo_id, number, title, url, updated_at, scope, clarity, knowledge_needed, skills text[], summary, issue_score, scored_at)
 - `feedback` (user_id, repo_id, issue_id nullable, action, reason, created_at)
-- `feed_cache` (user_id, mode, items jsonb, generated_at)
+- `feed_cache` (user_id, mode, items jsonb, shown_ids, generated_at): `items` is the day's ranking as `{id, l: language, t: topics, s?: stretch, i?: issue ids}`, kept small on purpose (500 MB free tier).
+- `show_hn` (hn_id, full_name, repo_id, title, points, comments, posted_at): Show HN posts with a GitHub repo; `repo_id` 0 = not found on GitHub.
 - `topic_chips` (id, label, description, sort, embedding): onboarding chips, synced and embedded by the pipeline from `packages/core/chips.ts`.
 - Onboarding storage details: `user_interests` also keeps `swipes` and `starred_repo_ids` (GitHub ids read once at sign-in); `user_skills` keeps `want_to_learn` and `imported_at`. Free text is embedded by the `embed` Edge Function (gte-small, max 4 texts per call because of the free tier's CPU limit).
 - Indexes: HNSW on `repos.embedding`; btree on everything that gets filtered.
@@ -206,8 +211,8 @@ Reference screenshots are in `docs/design-refs/`. They show a **shared style**, 
 - **Nav:** minimal, centred links, logo on the left, one pill button on the right ("Sign in with GitHub").
 - **Buttons:** pill-shaped. Primary is white with black text; secondary is outlined with a 1 px border. Monospace ghost buttons with a thin border for small actions.
 - **Grid sections:** feature cards separated by **1 px hairline borders** (not shadows) inside one big outlined frame, each with a small abstract line or grid illustration in the accent colour. Use this on the landing page to explain Use vs Contribute, health scores, early projects.
-- **Repo cards (main feed):** dark surface, hairline border, small **clipped corner** detail, monospace uppercase repo name, one-line description, a "why" line in the accent colour, metadata chips (language · last active · maintainer response). The **Early project** and **Stretch** badges are small mono pills. Save / Not interested as icon buttons. Feed is a grid of 2–3 columns on desktop, 1 on mobile.
-- **Issue rows (Contribute mode):** inside the repo card, a compact list styled like a terminal or code block (monospace, line-separated), showing difficulty as 1–5 small squares.
+- **Repo cards (main feed):** dark surface, hairline border, small **clipped corner** detail, monospace uppercase repo name, one-line description, a "why" line in the accent colour, metadata chips (language · last active · maintainer response). The **Early project** and **Stretch** badges are small mono pills. Shown one at a time in the swipe deck (§2) with Previous / Not for me / Save / Next buttons under it; a "Save" or "Not for me" stamp appears while dragging. The Saved tab is a grid of 2–3 columns on desktop, 1 on mobile.
+- **Issue rows (Contribute mode):** inside the repo card, a compact list styled like a terminal or code block (monospace, line-separated), showing difficulty as 1–5 small squares under a "Difficulty" column heading (hover explains it).
 - **Auth / onboarding:** **split screen.** Left: a compact dark form card. Right: a big headline plus an illustration. Onboarding steps live in the left card with a mono step counter (`02 / 04`).
 - **Swipe step:** cards stacked in the centre, keyboard shortcuts (← / →) shown as small mono keycaps.
 - **Skill level step:** each skill is a row with a 3-way segmented control (Learning / Comfortable / Strong), with the "what you can do" text under the selected option.

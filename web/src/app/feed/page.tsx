@@ -4,13 +4,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
-import { levelSuggestions, platformFromUserAgent, type Discovery, type Mode, type Platform, type SkillLevel } from "@forklabs/core";
+import { levelSuggestions, type Mode, type SkillLevel } from "@forklabs/core";
 import { Logo } from "@/components/logo";
 import { getCurrentUser } from "@/lib/auth";
-import { getFeed, getSaved } from "@/lib/feed";
+import { getFeedPage, getSaved, loadProfilePrefs } from "@/lib/feed";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/auth/actions";
 import { FeedGrid } from "./feed-grid";
+import { SwipeDeck } from "./swipe-deck";
 import { LevelSuggestions } from "./level-suggestion";
 
 export const metadata: Metadata = { title: "Your feed" };
@@ -52,27 +53,18 @@ async function Account() {
 async function Feed({ searchParams }: { searchParams: PageProps<"/feed">["searchParams"] }) {
   const user = await getCurrentUser();
   const supabase = await createClient();
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("mode, content_langs, platforms, discovery")
-    .eq("id", user.id)
-    .maybeSingle();
-  if (!profile?.mode) redirect("/onboarding");
+  const loaded = await loadProfilePrefs(supabase, user.id, (await headers()).get("user-agent"));
+  if (!loaded) redirect("/onboarding");
 
   const { tab } = await searchParams;
   const saved = tab === "saved";
   // The profile only decides which view opens first; the tabs switch between them.
-  const view: Mode = tab === "use" || tab === "contribute" ? tab : (profile.mode as Mode);
-  const browserOs = platformFromUserAgent((await headers()).get("user-agent"));
-  const prefs = {
-    contentLangs: (profile.content_langs as string[] | null) ?? ["en"],
-    platforms: (profile.platforms as Platform[] | null) ?? (browserOs ? [browserOs] : null),
-    discovery: ((profile.discovery as Discovery | null) ?? "balanced") as Discovery,
-  };
-  const items = saved ? await getSaved(supabase, user.id) : await getFeed(supabase, user.id, user.githubLogin, view, prefs);
+  const view: Mode = tab === "use" || tab === "contribute" ? tab : loaded.mode;
+  const savedItems = saved ? await getSaved(supabase, user.id) : [];
+  const page = saved ? null : await getFeedPage(supabase, user.id, user.githubLogin, view, loaded.prefs);
   const tabs = [
-    { id: "use", label: "Use", href: "/feed?tab=use", active: !saved && view === "use" },
     { id: "contribute", label: "Contribute", href: "/feed?tab=contribute", active: !saved && view === "contribute" },
+    { id: "use", label: "Use", href: "/feed?tab=use", active: !saved && view === "use" },
     { id: "saved", label: "Saved", href: "/feed?tab=saved", active: saved },
   ];
 
@@ -81,7 +73,7 @@ async function Feed({ searchParams }: { searchParams: PageProps<"/feed">["search
       <div className="mt-8 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-4">
         <div>
           <p className="kicker text-muted">{saved ? "Your list" : view === "use" ? "Repos to use" : "Issues you can take on"}</p>
-          <h1 className="headline mt-2 text-[34px] sm:text-[44px]">{saved ? "Saved" : "Today's picks"}</h1>
+          <h1 className="headline mt-2 text-[34px] sm:text-[44px]">{saved ? "Saved" : view === "contribute" ? "Contribute" : "Use"}</h1>
         </div>
         <nav aria-label="Feed views" className="flex gap-1 rounded-full border border-line p-1 text-sm">
           {tabs.map((t) => (
@@ -93,7 +85,11 @@ async function Feed({ searchParams }: { searchParams: PageProps<"/feed">["search
       </div>
       {!saved && <LevelSuggestions suggestions={await suggestionsFor(supabase, user.id)} />}
       {/* key: switching tabs must remount, or the grid keeps the previous tab's list */}
-      <FeedGrid key={saved ? "saved" : view} initialItems={items} variant={saved ? "saved" : "today"} mode={view} now={new Date().getTime()} />
+      {page ? (
+        <SwipeDeck key={view} view={view} initial={page} now={new Date().getTime()} />
+      ) : (
+        <FeedGrid key="saved" initialItems={savedItems} variant="saved" mode={view} now={new Date().getTime()} />
+      )}
     </>
   );
 }

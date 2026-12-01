@@ -36,7 +36,7 @@ const search = (over: Partial<SearchRepo> = {}): SearchRepo => ({
   archived: false,
   is_template: false,
   mirror_url: null,
-  created_at: "2026-09-01T00:00:00Z",
+  created_at: "2026-11-02T00:00:00Z", // young enough for the Early badge (< 30 days)
   pushed_at: "2026-11-29T10:00:00Z",
   ...over,
 });
@@ -158,6 +158,11 @@ describe("upkeep + trimToCap", () => {
     const { keep, drop } = trimToCap(rows, new Set([1]), 1);
     expect(keep.map((r) => r.id)).toEqual([1]);
     expect(drop.map((r) => r.id)).toEqual([2, 3]);
+  });
+
+  it("lets a Show HN repo keep its seat over a slightly higher one", () => {
+    const rows = [admitted({ id: 1 }), admitted({ id: 2 })].map((r, i) => ({ ...r, pool_priority: [0.5, 0.55][i]! }));
+    expect(trimToCap(rows, new Set(), 1, new Set([1])).keep.map((r) => r.id)).toEqual([1]);
   });
 });
 

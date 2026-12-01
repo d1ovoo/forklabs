@@ -1,7 +1,8 @@
 /** Shared domain types. See docs/SPEC.md §2, §3 and §7. */
 
 /** The two feed views (SPEC §2). The profile stores which one opens first; users switch any time. */
-export const MODES = ["use", "contribute"] as const;
+/** Contribute comes first: it is what forklabs is mainly for. */
+export const MODES = ["contribute", "use"] as const;
 export type Mode = (typeof MODES)[number];
 
 export const MODE_COPY: Record<Mode, { label: string; blurb: string }> = {

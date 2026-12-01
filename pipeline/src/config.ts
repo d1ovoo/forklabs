@@ -12,6 +12,14 @@ export const config = {
     /** Turned-away repos aren't re-checked for this long. */
     recheckRejectedAfterDays: 14,
   },
+  /** Show HN posts that link to a GitHub repo (HN Algolia API: free, no key). */
+  showHn: {
+    lookbackDays: 90,
+    /** Algolia returns at most 1,000 hits per query, so the lookback is read in windows. */
+    windowDays: 2,
+    /** GitHub REST lookups per run for Show HN repos we don't know yet. */
+    maxLookups: 600,
+  },
   search: {
     minStars: 5,
     perPage: 100,
@@ -40,8 +48,8 @@ export const config = {
   llm: { dailyTokenBudget: 150_000, tokensPerMinute: 5_000, maxOutputTokens: 1_600 },
   /** Contribute mode issues (SPEC §6.4). */
   issues: {
-    /** Each Contribute/Both user's nearest repos get their issues looked at. */
-    reposPerUser: 60,
+    /** Each user's nearest unseen repos get their issues looked at (feeds the endless Contribute deck). */
+    reposPerUser: 100,
     reposPerCall: 5,
     issuesPerRepo: 8,
     scoreBatch: 8,
