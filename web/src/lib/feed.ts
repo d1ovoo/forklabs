@@ -177,14 +177,12 @@ export async function getFeedPage(
   // Cut the page.
   const langs = new Set(filters.langs);
   const topics = new Set(filters.topics);
+  const matches = (r: Ranked) => (!langs.size || (!!r.l && langs.has(r.l))) && (!topics.size || r.t.some((t) => topics.has(t)));
   const page: Ranked[] = [];
   let k = Math.max(0, cursor);
   for (; k < ranked.length && page.length < FEED_PAGE_SIZE; k++) {
     const r = ranked[k]!;
-    if (acted.has(r.id)) continue;
-    if (langs.size && (!r.l || !langs.has(r.l))) continue;
-    if (topics.size && !r.t.some((t) => topics.has(t))) continue;
-    page.push(r);
+    if (!acted.has(r.id) && matches(r)) page.push(r);
   }
   const items = await hydrate(ctx, page, mode);
 
@@ -193,7 +191,8 @@ export async function getFeedPage(
     const next = [...shown, ...page.map((r) => r.id).filter((id) => !seen.has(id))].slice(-SHOWN_MEMORY);
     await supabase.from("feed_cache").update({ shown_ids: next }).eq("user_id", userId).eq("mode", mode);
   }
-  return { items, cursor: k < ranked.length ? k : null, options, total: open.length };
+  // total follows the filters, so "3 of 12" counts what the user can actually reach.
+  return { items, cursor: k < ranked.length ? k : null, options, total: open.filter(matches).length };
 }
 
 /** Languages and shared topics across the day's ranking, most common first. */

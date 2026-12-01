@@ -87,7 +87,7 @@ Runs daily. Steps:
 3. **Enrich** new or changed repos (README blob hash changed): fetch README + language shares → clean it (strip badges, HTML, code blocks beyond the first few) → embed name + description + topics + README with gte-small → store.
 4. **Health metrics** (§6.3).
 5. **Issue scoring** with the LLM (§6.4), only for open issues in repos that are in at least one active user's top ~200 candidates in Contribute mode. Skip anything already scored where `updated_at` hasn't changed.
-6. **Learn and refresh feeds:** fold each user's new feedback into their interest vector (§6.6), then clear feed caches older than 12 hours. *Implementation note:* instead of precomputing every user's feed in the pipeline, the web app builds a feed on the first visit of the day (one vector query plus a few SELECTs, well within Vercel Hobby limits) and caches it in `feed_cache`; later visits that day are plain SELECTs. Same effect, and no feed logic duplicated in the pipeline.
+6. **Learn and refresh feeds:** fold each user's new feedback into their interest vector (§6.6). At the very end of the run, every cached ranking is marked stale (its `shown_ids` kept), so the next visit re-ranks with everything the run added. *Implementation note:* instead of precomputing every user's feed in the pipeline, the web app builds a feed on the first visit of the day (one vector query plus a few SELECTs, well within Vercel Hobby limits) and caches it in `feed_cache`; later visits that day are plain SELECTs. Same effect, and no feed logic duplicated in the pipeline.
 
 This keeps the Supabase project active, which also stops the free tier from pausing it for inactivity.
 

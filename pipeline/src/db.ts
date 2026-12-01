@@ -125,3 +125,12 @@ export async function finishRun(db: Db, id: number, status: "ok" | "failed", sta
     "finish run",
   );
 }
+
+/**
+ * Make every cached feed ranking stale, so the next visit re-ranks with tonight's pool, issues and
+ * learning. shown_ids stay: cards already delivered don't come back.
+ */
+export async function staleFeeds(db: Db) {
+  const { error } = await db.from("feed_cache").update({ generated_at: "1970-01-01T00:00:00Z" }).gte("generated_at", "1970-01-02T00:00:00Z");
+  if (error) throw new Error(`stale feeds: ${error.message}`);
+}

@@ -58,10 +58,6 @@ export async function runLearnStage(db: Db, now: Date) {
     signals += sig.length;
   }
 
-  // Feeds older than half a day get rebuilt on the next visit, from tonight's pool, issues and learning.
-  const { error: delErr } = await db.from("feed_cache").delete().lt("generated_at", new Date(now.getTime() - 12 * 3_600_000).toISOString());
-  if (delErr) throw new Error(`refresh feeds: ${delErr.message}`);
-
   log("learn", `updated ${updated} users from ${signals} signals`);
   return { users: updated, signals };
 }

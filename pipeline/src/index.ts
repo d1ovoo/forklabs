@@ -340,6 +340,8 @@ ${readme}`);
       }
     }
     stats.embed = embedStats;
+    // Feeds re-rank on the next visit, with everything this run added.
+    if (db) await store.staleFeeds(db);
     stats.graphqlPoints = graphqlPointsUsed;
     stats.seconds = Math.round((Date.now() - started) / 1000);
     log("run", "done", stats);
