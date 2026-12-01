@@ -121,3 +121,9 @@
 @media (prefers-reduced-motion: reduce) {
   .float-a, .float-b, .pulse-node, .draw-fork { animation: none; }
 }
+
+/* ASCII panel colours (components/overnight.tsx). */
+.ascii .k0 { color: #6b6b72; }
+.ascii .k1 { color: var(--color-fg); }
+.ascii .k2 { color: var(--color-accent-fg); }
+.ascii .k3 { color: #3f3f46; }

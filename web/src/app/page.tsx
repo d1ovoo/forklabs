@@ -4,6 +4,7 @@ import { IsoScene, HERO_SCENE } from "@/components/iso-scene";
 import { CardActions, RepoCard } from "@/components/repo-card";
 import { ContributeArt, EarlyArt, HealthArt, UseArt } from "@/components/feature-art";
 import { Wordmark } from "@/components/logo";
+import { Overnight } from "@/components/overnight";
 
 const FEATURES = [
   {
@@ -70,6 +71,8 @@ export default function Home() {
           </div>
         </section>
 
+        <Overnight />
+
         <section id="how" className="mx-auto max-w-6xl scroll-mt-8 px-5 py-20 sm:px-8 sm:py-28">
           <div className="border border-line">
             <div className="flex flex-col gap-4 border-b border-line p-6 sm:flex-row sm:items-end sm:justify-between sm:p-10">
@@ -107,7 +110,7 @@ export default function Home() {
               {[
                 ["Use", "Repos picked from what you like."],
                 ["Contribute", "Repos plus issues you can finish."],
-                ["Both", "One mixed feed, every card labelled."],
+                ["Saved", "Everything you kept, in one tab."],
               ].map(([term, def]) => (
                 <div key={term} className="flex gap-3">
                   <dt className="kicker mt-[3px] w-24 shrink-0 text-fg">{term}</dt>
