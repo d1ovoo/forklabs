@@ -5,6 +5,7 @@ import type { Mode } from "@forklabs/core";
 import type { FeedItem } from "@/lib/feed";
 import { recordDismissReason, recordFeedback, removeSaved, type DismissReason } from "./actions";
 import { ReadmePanel } from "./readme-panel";
+import { Difficulty, IssuesHeading } from "@/components/repo-card";
 
 const WHY_NOT: { id: DismissReason; label: string }[] = [
   { id: "topic", label: "Not my topic" },
@@ -30,6 +31,17 @@ export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: F
   const [preview, setPreview] = useState<number | null>(null);
   const closePreview = useCallback(() => setPreview(null), []);
   const [, start] = useTransition();
+
+  // Filters narrow the cards already loaded; nothing is re-fetched.
+  const [langs, setLangs] = useState<Set<string>>(new Set());
+  const [topics, setTopics] = useState<Set<string>>(new Set());
+  const visible = items.filter(
+    (it) => (!langs.size || (it.language !== null && langs.has(it.language))) && (!topics.size || it.topics.some((t) => topics.has(t))),
+  );
+  const clearFilters = () => {
+    setLangs(new Set());
+    setTopics(new Set());
+  };
 
   const drop = (id: number) => setItems((xs) => xs.filter((x) => x.id !== id));
 
@@ -88,8 +100,17 @@ export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: F
   return (
     <>
     {preview !== null && <ReadmePanel repoId={preview} onClose={closePreview} />}
-    <ul className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-      {items.map((it) => (
+    <Filters items={items} langs={langs} setLangs={setLangs} topics={topics} setTopics={setTopics} />
+    {visible.length === 0 && (
+      <p className="mt-8 text-[15px] text-muted">
+        No picks match these filters.{" "}
+        <button type="button" onClick={clearFilters} className="text-fg underline underline-offset-4 hover:text-accent-fg">
+          Clear filters
+        </button>
+      </p>
+    )}
+    <ul className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      {visible.map((it) => (
         <li key={it.id} className="clip-corner bg-line p-px">
           <article className="clip-corner flex h-full flex-col bg-surface p-5">
             {askWhy === it.id ? (
@@ -147,7 +168,7 @@ export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: F
                 {it.why && <p className="mt-3 text-sm leading-relaxed text-accent-fg">{it.why}</p>}
                 {it.issues && it.issues.length > 0 && (
                   <div className="mt-4 rounded-md border border-line bg-ink/70 font-mono text-[12px]">
-                    <p className="border-b border-line px-3 py-2 text-[10.5px] tracking-[0.08em] text-muted uppercase">Issues at your level</p>
+                    <IssuesHeading />
                     <ul>
                       {it.issues.map((iss) => (
                         <li key={iss.number} className="border-b border-line last:border-b-0">
@@ -155,11 +176,7 @@ export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: F
                             <span className="flex items-center gap-3">
                               <span className="w-10 shrink-0 text-muted">#{iss.number}</span>
                               <span className="min-w-0 flex-1 truncate text-fg/90">{iss.title}</span>
-                              <span className="flex shrink-0 gap-[3px]" role="img" aria-label={`Difficulty ${iss.knowledge} of 5`}>
-                                {[1, 2, 3, 4, 5].map((n) => (
-                                  <span key={n} className={`h-[7px] w-[7px] ${n <= iss.knowledge ? "bg-accent" : "border border-line-strong"}`} />
-                                ))}
-                              </span>
+                              <Difficulty level={iss.knowledge} />
                             </span>
                             {iss.summary && <span className="mt-1 block pl-[3.25rem] font-sans text-[12.5px] leading-snug text-muted">{iss.summary}</span>}
                           </a>
@@ -191,5 +208,81 @@ export function FeedGrid({ initialItems, variant, mode, now }: { initialItems: F
       ))}
     </ul>
     </>
+  );
+}
+
+/** Most common values first; ties keep feed order. */
+function tally(values: string[]) {
+  const n = new Map<string, number>();
+  for (const v of values) n.set(v, (n.get(v) ?? 0) + 1);
+  return [...n.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+const MAX_TOPICS = 8;
+
+function Filters({
+  items,
+  langs,
+  setLangs,
+  topics,
+  setTopics,
+}: {
+  items: FeedItem[];
+  langs: Set<string>;
+  setLangs: (s: Set<string>) => void;
+  topics: Set<string>;
+  setTopics: (s: Set<string>) => void;
+}) {
+  const langOptions = tally(items.flatMap((i) => (i.language ? [i.language] : [])));
+  // Topics shared by at least two cards; a topic on one card filters nothing useful.
+  const topicOptions = tally(items.flatMap((i) => i.topics)).filter(([, c]) => c > 1).slice(0, MAX_TOPICS);
+  if (items.length < 4 || (langOptions.length < 2 && topicOptions.length === 0)) return null;
+
+  const toggle = (set: Set<string>, value: string, apply: (s: Set<string>) => void) => {
+    const next = new Set(set);
+    if (next.has(value)) next.delete(value);
+    else next.add(value);
+    apply(next);
+  };
+
+  return (
+    <div className="mt-8 space-y-2.5" role="group" aria-label="Filter picks">
+      {langOptions.length > 1 && (
+        <ChipRow label="Language">
+          {langOptions.map(([l, c]) => (
+            <Chip key={l} on={langs.has(l)} onClick={() => toggle(langs, l, setLangs)} label={l} count={c} />
+          ))}
+        </ChipRow>
+      )}
+      {topicOptions.length > 0 && (
+        <ChipRow label="Topic">
+          {topicOptions.map(([t, c]) => (
+            <Chip key={t} on={topics.has(t)} onClick={() => toggle(topics, t, setTopics)} label={t} count={c} />
+          ))}
+        </ChipRow>
+      )}
+    </div>
+  );
+}
+
+function ChipRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="kicker w-[4.5rem] shrink-0 pt-[7px] text-[10.5px] text-muted">{label}</span>
+      <div className="flex flex-wrap gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+function Chip({ on, onClick, label, count }: { on: boolean; onClick: () => void; label: string; count: number }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`rounded-full border px-3 py-1 font-mono text-[12px] transition-colors ${on ? "border-accent bg-accent/15 text-fg" : "border-line-strong text-muted hover:border-fg hover:text-fg"}`}
+    >
+      {label} <span className={on ? "text-accent-fg" : "text-muted/70"}>{count}</span>
+    </button>
   );
 }

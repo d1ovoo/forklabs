@@ -4,8 +4,8 @@ import Link from "next/link";
  * The forklabs mark: three faceted blades around a hollow hub, each tip split in two, corners softened.
  * Source of truth: docs/brand/forklabs-mark.svg (regenerate assets from there).
  */
-const MARK_VIEWBOX = "0.689 1.4 43.073 43.073";
-const MARK_PATH =
+export const MARK_VIEWBOX = "0.689 1.4 43.073 43.073";
+export const MARK_PATH =
   "M22.526 19.854L19.2 10.5L24.2 2.6L27.6 9.4L35.4 5.2L30.4 17.8L27.16 20.939A4.4 4.4 0 0 0 22.526 19.854ZM28.327 24.796L38.091 26.593L42.433 34.873L34.844 34.418L34.581 43.273L26.169 32.643L25.071 28.268A4.4 4.4 0 0 0 28.327 24.796ZM21.147 27.349L14.709 34.907L5.367 34.527L9.556 28.182L2.019 23.527L15.431 21.557L19.769 22.794A4.4 4.4 0 0 0 21.147 27.349Z";
 
 export function BrandMark({ className = "h-5 w-5" }: { className?: string }) {

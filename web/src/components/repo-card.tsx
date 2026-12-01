@@ -12,9 +12,11 @@ export type RepoCardProps = {
   corner?: ReactNode;
 };
 
-function Difficulty({ level }: { level: number }) {
+/** Difficulty squares: filled = harder. Hover (or the column heading) explains them. */
+export function Difficulty({ level }: { level: number }) {
+  const label = `Difficulty ${level} of 5: how much of the codebase you need to understand`;
   return (
-    <span className="flex shrink-0 gap-[3px]" aria-label={`Difficulty ${level} of 5`} role="img">
+    <span className="flex shrink-0 gap-[3px]" aria-label={label} title={label} role="img">
       {[1, 2, 3, 4, 5].map((n) => (
         <span key={n} className={`h-[7px] w-[7px] ${n <= level ? "bg-accent" : "border border-line-strong"}`} />
       ))}
@@ -52,9 +54,7 @@ export function RepoCard({ name, description, why, meta, badges = [], issues = [
 
         {issues.length > 0 && (
           <div className="mt-5 rounded-md border border-line bg-ink/70 font-mono text-[12.5px]">
-            <p className="border-b border-line px-3 py-2 text-[11px] tracking-[0.08em] text-muted uppercase">
-              Issues at your level
-            </p>
+            <IssuesHeading />
             <ul>
               {issues.map((iss) => (
                 <li key={iss.number} className="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-b-0">
@@ -68,6 +68,16 @@ export function RepoCard({ name, description, why, meta, badges = [], issues = [
         )}
       </div>
     </article>
+  );
+}
+
+/** Heading row of an issue list, naming the difficulty column. */
+export function IssuesHeading() {
+  return (
+    <p className="flex items-center justify-between gap-3 border-b border-line px-3 py-2 text-[10.5px] tracking-[0.08em] text-muted uppercase">
+      <span>Issues at your level</span>
+      <span>Difficulty</span>
+    </p>
   );
 }
 
