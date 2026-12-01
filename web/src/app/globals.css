@@ -122,8 +122,13 @@
   .float-a, .float-b, .pulse-node, .draw-fork { animation: none; }
 }
 
-/* ASCII panel colours (components/overnight.tsx). */
-.ascii .k0 { color: #6b6b72; }
-.ascii .k1 { color: var(--color-fg); }
-.ascii .k2 { color: var(--color-accent-fg); }
-.ascii .k3 { color: #3f3f46; }
+
+/* ASCII landscape tones (components/ascii-landscape.tsx). */
+.ascii-art .t0 { color: #2a2a30; }
+.ascii-art .t1 { color: #42424a; }
+.ascii-art .t2 { color: #63636c; }
+.ascii-art .t3 { color: #8c8c95; }
+.ascii-art .t4 { color: #b8b8c0; }
+.ascii-art .g0 { color: #1f3f80; }
+.ascii-art .g1 { color: #2c5cc8; }
+.ascii-art .g2 { color: #4a86ff; }

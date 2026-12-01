@@ -1,10 +1,9 @@
 import { SiteNav } from "@/components/site-nav";
 import { HeroCta } from "@/components/session-cta";
-import { IsoScene, HERO_SCENE } from "@/components/iso-scene";
+import { AsciiLandscape } from "@/components/ascii-landscape";
 import { CardActions, RepoCard } from "@/components/repo-card";
 import { ContributeArt, EarlyArt, HealthArt, UseArt } from "@/components/feature-art";
 import { Wordmark } from "@/components/logo";
-import { Overnight } from "@/components/overnight";
 
 const FEATURES = [
   {
@@ -47,7 +46,9 @@ export default function Home() {
       <SiteNav />
 
       <main className="flex-1 overflow-x-clip">
-        <section className="relative mx-auto max-w-6xl px-5 pt-12 text-center sm:px-8 sm:pt-20">
+        <section className="relative isolate overflow-hidden px-5 pt-12 pb-[340px] text-center sm:min-h-[66.7vw] sm:px-8 sm:pt-20 sm:pb-0">
+          <AsciiLandscape className="absolute inset-x-0 bottom-0 -z-10 sm:top-0 sm:bottom-auto [mask-image:linear-gradient(to_bottom,black_86%,transparent)]" />
+          <div aria-hidden className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_34%_30%_at_50%_30%,var(--color-ink)_40%,transparent)]" />
           <h1 className="headline mx-auto max-w-[13ch] text-[44px] sm:text-[76px]">
             Find projects worth your time.
           </h1>
@@ -61,17 +62,7 @@ export default function Home() {
               How it picks
             </a>
           </div>
-
-          <div className="relative mx-auto mt-4 max-w-4xl">
-            <IsoScene
-              scene={HERO_SCENE}
-              title="Repositories drawn as blocks joined by branch lines. One branch forks off to a glowing blue block labelled your PR."
-              className="mx-auto h-auto w-full max-w-[780px]"
-            />
-          </div>
         </section>
-
-        <Overnight />
 
         <section id="how" className="mx-auto max-w-6xl scroll-mt-8 px-5 py-20 sm:px-8 sm:py-28">
           <div className="border border-line">
