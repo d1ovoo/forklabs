@@ -34,10 +34,42 @@ export async function loadPool(db: Db): Promise<Map<number, RepoRow>> {
   return pool;
 }
 
+const isTimeout = (msg: string) => /timeout|canceling statement/i.test(msg);
+
+/**
+ * Upsert in batches under the API's 8 s statement limit. Updating a repos row also re-inserts it
+ * into the vector index, so the time per row grows with the pool; a batch that times out is split
+ * in half and retried, and a single row that still times out is skipped (logged) rather than
+ * failing the night. Other errors still throw. Returns how many rows were written.
+ */
+async function resilientUpsert<T extends Record<string, unknown>>(
+  db: Db, table: string, conflict: string, rows: T[], size: number, what: string,
+): Promise<number> {
+  let written = 0;
+  let skipped = 0;
+  const write = async (batch: T[]): Promise<void> => {
+    const { error } = await db.from(table).upsert(batch as Record<string, unknown>[], { onConflict: conflict });
+    if (!error) {
+      written += batch.length;
+      return;
+    }
+    if (!isTimeout(error.message)) throw new Error(`${what}: ${error.message}`);
+    if (batch.length > 1) {
+      const mid = Math.ceil(batch.length / 2);
+      await write(batch.slice(0, mid));
+      await write(batch.slice(mid));
+      return;
+    }
+    skipped++;
+    log("db", `${what}: skipped a row the database kept timing out on`, { id: batch[0]!.id ?? batch[0]!.repo_id });
+  };
+  for (const batch of chunk(rows, size)) await write(batch);
+  if (skipped) log("db", `${what}: ${skipped} rows skipped after timeouts`);
+  return written;
+}
+
 export async function upsertRepos(db: Db, rows: RepoRow[]) {
-  for (const batch of chunk(rows, config.db.writeBatch)) {
-    check(await db.from("repos").upsert(batch, { onConflict: "id" }), "upsert repos");
-  }
+  return resilientUpsert(db, "repos", "id", rows, config.db.repoWriteBatch, "upsert repos");
 }
 
 export async function deleteRepos(db: Db, ids: number[]) {
@@ -46,36 +78,10 @@ export async function deleteRepos(db: Db, ids: number[]) {
   }
 }
 
-/** Full rows plus their embedding. Small batches: each vector is ~4 KB of JSON. */
-/**
- * Write embedded rows. Each insert also updates the vector index, which gets slower as the pool
- * grows, so batches are small; a batch that hits the statement timeout is split in half and
- * retried. Rows that still fail are skipped (they stay unembedded and are retried next run)
- * instead of failing the whole night. Returns how many were written.
- */
+/** Rows with their embedding (~4 KB of JSON each), so small batches. Returns how many were written. */
 export async function upsertEmbedded(db: Db, rows: (RepoRow & { embedding: number[] })[]): Promise<number> {
-  let written = 0;
-  const write = async (batch: typeof rows): Promise<void> => {
-    const payload = batch.map((r) => ({ ...r, embedding: `[${r.embedding.join(",")}]` }));
-    const { error } = await db.from("repos").upsert(payload, { onConflict: "id" });
-    if (!error) {
-      written += batch.length;
-      return;
-    }
-    if (batch.length > 1 && /timeout|canceling statement/i.test(error.message)) {
-      const mid = Math.ceil(batch.length / 2);
-      await write(batch.slice(0, mid));
-      await write(batch.slice(mid));
-      return;
-    }
-    if (/timeout|canceling statement/i.test(error.message)) {
-      log("embed", "skipped a row the database kept timing out on", { id: batch[0]!.id });
-      return;
-    }
-    throw new Error(`upsert embeddings: ${error.message}`);
-  };
-  for (const batch of chunk(rows, 25)) await write(batch);
-  return written;
+  const payload = rows.map((r) => ({ ...r, embedding: `[${r.embedding.join(",")}]` }));
+  return resilientUpsert(db, "repos", "id", payload, 25, "upsert embeddings");
 }
 
 // ── health ───────────────────────────────────────────────────────────────────
@@ -94,9 +100,7 @@ export async function loadHealthMeta(db: Db): Promise<Map<number, { computedAt: 
 }
 
 export async function upsertHealth(db: Db, rows: Record<string, unknown>[]) {
-  for (const batch of chunk(rows, config.db.writeBatch)) {
-    check(await db.from("repo_health").upsert(batch, { onConflict: "repo_id" }), "upsert health");
-  }
+  await resilientUpsert(db, "repo_health", "repo_id", rows, config.db.writeBatch, "upsert health");
 }
 
 // ── rejected-repo log ────────────────────────────────────────────────────────

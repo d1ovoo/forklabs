@@ -59,7 +59,7 @@ export const config = {
   enrich: { batchSize: 20, concurrency: 3 },
   /** saveEvery: vectors are written in chunks this big, so a stopped run keeps its progress. */
   embed: { model: EMBEDDING_MODEL, dtype: "fp32" as const, batchSize: 32, inputChars: 3_000, saveEvery: 640 },
-  db: { pageSize: 1_000, writeBatch: 500 },
+  db: { pageSize: 1_000, writeBatch: 500, repoWriteBatch: 100 },
   /** First run (no previous run recorded) looks back this far. */
   defaultLookbackHours: 24,
 } as const;
