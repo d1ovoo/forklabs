@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "./config";
 import { supabaseEnv } from "./env";
 import type { RepoRow } from "./pool";
-import { chunk } from "./util";
+import { chunk, log } from "./util";
 
 export type Db = SupabaseClient;
 
@@ -47,11 +47,35 @@ export async function deleteRepos(db: Db, ids: number[]) {
 }
 
 /** Full rows plus their embedding. Small batches: each vector is ~4 KB of JSON. */
-export async function upsertEmbedded(db: Db, rows: (RepoRow & { embedding: number[] })[]) {
-  for (const batch of chunk(rows, 100)) {
+/**
+ * Write embedded rows. Each insert also updates the vector index, which gets slower as the pool
+ * grows, so batches are small; a batch that hits the statement timeout is split in half and
+ * retried. Rows that still fail are skipped (they stay unembedded and are retried next run)
+ * instead of failing the whole night. Returns how many were written.
+ */
+export async function upsertEmbedded(db: Db, rows: (RepoRow & { embedding: number[] })[]): Promise<number> {
+  let written = 0;
+  const write = async (batch: typeof rows): Promise<void> => {
     const payload = batch.map((r) => ({ ...r, embedding: `[${r.embedding.join(",")}]` }));
-    check(await db.from("repos").upsert(payload, { onConflict: "id" }), "upsert embeddings");
-  }
+    const { error } = await db.from("repos").upsert(payload, { onConflict: "id" });
+    if (!error) {
+      written += batch.length;
+      return;
+    }
+    if (batch.length > 1 && /timeout|canceling statement/i.test(error.message)) {
+      const mid = Math.ceil(batch.length / 2);
+      await write(batch.slice(0, mid));
+      await write(batch.slice(mid));
+      return;
+    }
+    if (/timeout|canceling statement/i.test(error.message)) {
+      log("embed", "skipped a row the database kept timing out on", { id: batch[0]!.id });
+      return;
+    }
+    throw new Error(`upsert embeddings: ${error.message}`);
+  };
+  for (const batch of chunk(rows, 25)) await write(batch);
+  return written;
 }
 
 // ── health ───────────────────────────────────────────────────────────────────

@@ -328,9 +328,11 @@ ${readme}`);
         const vectors = await embedTexts(part.map((x) => x.text));
         const embeddedAt = new Date().toISOString();
         const done = part.map((x, i) => ({ ...x.row, embedded_at: embeddedAt, embedding: vectors[i]! }));
-        if (db) await store.upsertEmbedded(db, done);
-        else rows.push(...done);
-        embedStats.embedded += done.length;
+        if (db) embedStats.embedded += await store.upsertEmbedded(db, done);
+        else {
+          rows.push(...done);
+          embedStats.embedded += done.length;
+        }
       }
       if (!db) {
         await writeDryRun({
@@ -348,6 +350,8 @@ ${readme}`);
     if (db && runId !== null) await store.finishRun(db, runId, "ok", stats);
   } catch (err) {
     log("run", "failed", { error: String(err) });
+    // Whatever this run did finish (issues, pool, embeddings so far) should still reach feeds.
+    if (db) await store.staleFeeds(db).catch(() => {});
     if (db && runId !== null) await store.finishRun(db, runId, "failed", stats, String(err).slice(0, 2000));
     throw err;
   }
