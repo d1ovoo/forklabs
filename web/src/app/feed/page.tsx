@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 import { signOut } from "@/app/auth/actions";
 import { FeedGrid } from "./feed-grid";
 import { SwipeDeck } from "./swipe-deck";
+import { DECK_SCENE, SceneLoader } from "@/components/scene-loader";
 import { LevelSuggestions } from "./level-suggestion";
 
 export const metadata: Metadata = { title: "Your feed" };
@@ -86,7 +87,7 @@ async function Feed({ searchParams }: { searchParams: PageProps<"/feed">["search
       {!saved && <LevelSuggestions suggestions={await suggestionsFor(supabase, user.id)} />}
       {/* key: switching tabs must remount, or the grid keeps the previous tab's list */}
       {page ? (
-        <SwipeDeck key={view} view={view} initial={page} now={new Date().getTime()} />
+        <SwipeDeck key={view} view={view} initial={page} now={new Date().getTime()} loaderScene={DECK_SCENE} />
       ) : (
         <FeedGrid key="saved" initialItems={savedItems} variant="saved" mode={view} now={new Date().getTime()} />
       )}
@@ -117,11 +118,5 @@ async function suggestionsFor(supabase: Awaited<ReturnType<typeof createClient>>
 }
 
 function FeedSkeleton() {
-  return (
-    <div className="mt-24 grid gap-5 md:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Loading your feed">
-      {Array.from({ length: 6 }, (_, k) => (
-        <div key={k} className="clip-corner h-52 animate-pulse bg-surface" />
-      ))}
-    </div>
-  );
+  return <SceneLoader label="Ranking today's picks" className="mx-auto mt-16 max-w-3xl" />;
 }

@@ -12,7 +12,8 @@ export const CELL_ASPECT = 0.6; // a monospace cell is ~0.6 as wide as it is tal
 const RAMP = " .:;+*oO#%@";
 
 /** Colour classes, darkest to brightest; g* are the blue grid. */
-export type Tone = "t0" | "t1" | "t2" | "t3" | "t4" | "g0" | "g1" | "g2";
+import type { Tone } from "./ascii-tones";
+export type { Tone };
 type Cell = { c: string; t: Tone };
 
 // ---------- noise ----------
@@ -136,6 +137,9 @@ function shade(b: number, dither: number): Cell {
   return { c, t };
 }
 
+/** Which cells are mountains or trees (as opposed to sky or grid); the loader grows these upward. */
+const TERRAIN: boolean[][] = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => false));
+
 function render(): Cell[][] {
   const g: Cell[][] = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => ({ c: " ", t: "t0" as Tone })));
 
@@ -155,7 +159,11 @@ function render(): Cell[][] {
         cell = shade(b, dither);
         break;
       }
-      if (cell) { g[y]![x] = cell; continue; }
+      if (cell) {
+        g[y]![x] = cell;
+        TERRAIN[y]![x] = true;
+        continue;
+      }
 
       // Sky: moon, a few stars, a faint dot lattice.
       const mdx = (x - 236) * CELL_ASPECT;
@@ -179,6 +187,7 @@ function render(): Cell[][] {
       for (let dx = -half; dx <= half; dx++) {
         const x = p.x + dx;
         if (x < 0 || x >= COLS) continue;
+        TERRAIN[y]![x] = true;
         g[y]![x] =
           k === 0 ? { c: "^", t: "t3" }
           : dx === -half ? { c: "/", t: "t2" }
@@ -214,22 +223,13 @@ function render(): Cell[][] {
 
 // ---------- output ----------
 
-/** Colours per tone. The page turns these into CSS classes; the share image uses them inline. */
-export const TONE_COLOR: Record<Tone, string> = {
-  t0: "#2a2a30",
-  t1: "#42424a",
-  t2: "#63636c",
-  t3: "#8c8c95",
-  t4: "#b8b8c0",
-  g0: "#1f3f80",
-  g1: "#2c5cc8",
-  g2: "#4a86ff",
-};
+export { TONE_COLOR } from "./ascii-tones";
 
 export type Run = { text: string; tone: Tone };
 
 /** The scene as rows of same-tone runs (spaces join the run before them). */
-export const LANDSCAPE: Run[][] = render().map((row) => {
+const GRID = render();
+export const LANDSCAPE: Run[][] = GRID.map((row) => {
   const runs: Run[] = [];
   for (const cell of row) {
     const last = runs[runs.length - 1];
@@ -238,3 +238,31 @@ export const LANDSCAPE: Run[][] = render().map((row) => {
   }
   return runs;
 });
+
+const TONE_CODE: Record<Tone, string> = { t0: "0", t1: "1", t2: "2", t3: "3", t4: "4", g0: "a", g1: "b", g2: "c" };
+
+/**
+ * A window of the scene for the loading animation, as plain strings so it can be passed from a
+ * server component: chars, one tone code per cell, and a kind per cell (m = mountain/tree,
+ * g = grid floor, s = sky). `horizon` is the grid's top row inside the window.
+ */
+export type SceneCrop = { chars: string[]; tones: string[]; kinds: string[]; horizon: number };
+
+export function sceneCrop(x0 = 40, x1 = 240, y0 = 30, y1 = ROWS): SceneCrop {
+  const chars: string[] = [];
+  const tones: string[] = [];
+  const kinds: string[] = [];
+  for (let y = y0; y < y1; y++) {
+    let c = "", t = "", k = "";
+    for (let x = x0; x < x1; x++) {
+      const cell = GRID[y]![x]!;
+      c += cell.c;
+      t += TONE_CODE[cell.t];
+      k += y >= HORIZON ? "g" : TERRAIN[y]![x] ? "m" : "s";
+    }
+    chars.push(c);
+    tones.push(t);
+    kinds.push(k);
+  }
+  return { chars, tones, kinds, horizon: HORIZON - y0 };
+}

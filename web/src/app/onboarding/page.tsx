@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { Logo } from "@/components/logo";
 import { IsoScene, COMPACT_SCENE } from "@/components/iso-scene";
 import { Onboarding } from "./onboarding";
+import { SceneLoader } from "@/components/scene-loader";
 
 export const metadata: Metadata = { title: "Set up your feed" };
 
@@ -15,7 +16,7 @@ export default function OnboardingPage() {
       <div className="flex flex-col px-5 py-5 sm:px-8">
         <Logo />
         <div className="flex flex-1 items-center justify-center py-10">
-          <Suspense fallback={<div className="h-[520px] w-full max-w-[520px] animate-pulse rounded-xl border border-line bg-surface" />}>
+          <Suspense fallback={<SceneLoader label="Reading your GitHub profile" className="w-full max-w-[520px]" />}>
             <OnboardingLoader />
           </Suspense>
         </div>

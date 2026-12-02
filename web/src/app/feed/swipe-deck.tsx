@@ -12,6 +12,8 @@ import type { FeedFilters, FeedItem, FeedPage, FilterOptions } from "@/lib/feed"
 import { Difficulty, IssuesHeading } from "@/components/repo-card";
 import { loadFeedPage, recordDismissReason, recordFeedback, type DismissReason } from "./actions";
 import { ReadmePanel } from "./readme-panel";
+import { AsciiLoader } from "@/components/ascii-loader";
+import type { SceneCrop } from "@/lib/ascii-landscape";
 
 const WHY_NOT: { id: DismissReason; label: string }[] = [
   { id: "topic", label: "Not my topic" },
@@ -41,7 +43,7 @@ function ago(iso: string | null, now: number) {
   return `active ${Math.floor(days / 30)} mo ago`;
 }
 
-export function SwipeDeck({ view, initial, now }: { view: Mode; initial: FeedPage; now: number }) {
+export function SwipeDeck({ view, initial, now, loaderScene }: { view: Mode; initial: FeedPage; now: number; loaderScene: SceneCrop }) {
   const [items, setItems] = useState<FeedItem[]>(initial.items);
   const [cursor, setCursor] = useState<number | null>(initial.cursor);
   const [options] = useState<FilterOptions>(initial.options);
@@ -275,7 +277,7 @@ export function SwipeDeck({ view, initial, now }: { view: Mode; initial: FeedPag
                   </p>
                 </div>
               ) : (
-                <p className="font-mono text-[13px] text-muted">Loading the next picks…</p>
+                <AsciiLoader scene={loaderScene} label="Loading the next picks" className="w-full" />
               )}
             </div>
           )}
