@@ -20,7 +20,7 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { README_MIN_CHARS, computeHealth, contentLanguage, discoveryPrior, isEarly, poolPriority } from "@forklabs/core";
+import { README_MIN_CHARS, computeHealth, contentLanguage, historyPriority, isEarly, poolPriority } from "@forklabs/core";
 import { config } from "./config";
 import * as store from "./db";
 import { syncChips } from "./chips";
@@ -32,7 +32,7 @@ import { fetchHealthInputs } from "./github/health";
 import { runIssueStage } from "./issues";
 import { runLearnStage } from "./learn";
 import { createLlm } from "./llm";
-import { discoverPushedRepos, type SearchRepo } from "./github/search";
+import { discoverPushedRepos } from "./github/search";
 import { fetchActivity, fetchStarCounts, screenRepos } from "./github/verify";
 import { decide, trimToCap, upkeep, type RepoRow } from "./pool";
 import { cleanReadme, embeddingInput } from "./readme";
@@ -129,26 +129,29 @@ async function main() {
 
     // ── commit history, best candidates first, within the budget ───────────
     const searchByNode = new Map(clean.map((r) => [r.node_id, r]));
-    const prior = (r: SearchRepo) =>
-      discoveryPrior({
-        stars: r.stargazers_count,
-        hasDescription: !!r.description,
-        topicCount: r.topics.length,
-        hasLicense: !!r.license?.spdx_id,
-        createdAt: new Date(r.created_at),
-        now,
-      });
+    const rank = new Map(
+      fresh.map((r) => [
+        r.id,
+        historyPriority({
+          stars: r.stargazers_count,
+          createdAt: new Date(r.created_at),
+          hasDescription: !!r.description,
+          topicCount: r.topics.length,
+          hasLicense: !!r.license?.spdx_id,
+          onShowHn: showHnFinds.has(r.id),
+          now,
+        }),
+      ]),
+    );
     const queue = [
       ...dueMembers.map((r) => r.node_id),
-      ...fresh
-        .sort((a, b) => prior(b) + (showHnFinds.has(b.id) ? 1 : 0) - prior(a) - (showHnFinds.has(a.id) ? 1 : 0)) // Show HN first
-        .map((r) => r.node_id),
+      ...[...fresh].sort((a, b) => rank.get(b.id)! - rank.get(a.id)!).map((r) => r.node_id),
     ];
     const budgetMs = (num(args["history-minutes"]) ?? config.history.budgetMinutes) * 60_000;
     const { activity, screened: checked, attempted, timeouts } = await fetchActivity(queue, now, Date.now() + budgetMs);
     for (const [id, sc] of checked) screened.set(id, sc);
     const waiting = fresh.filter((r) => !checked.has(r.node_id)).length;
-    stats.history = { queued: queue.length, checked: activity.size, attempted, timeouts, leftForLater: queue.length - attempted };
+    stats.history = { queued: queue.length, checked: activity.size, attempted, timeouts, notChecked: queue.length - attempted };
     log("history", `${activity.size} of ${queue.length} checked`, stats.history as Record<string, unknown>);
 
     // ── decide ──────────────────────────────────────────────────────────────
@@ -208,7 +211,8 @@ async function main() {
       dropped: drop.size,
       agedOut,
       overCap: overCap.length,
-      waitingForHistory: waiting,
+      notCheckedTonight: waiting,
+      checkedFresh: fresh.filter((r) => checked.has(r.node_id)).length,
       doors,
       unclear: keep.filter((r) => r.review_flag).length,
     };

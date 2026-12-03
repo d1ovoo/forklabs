@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  historyPriority,
   withShowHn,
   POPULAR_MIN_STARS_PER_30D,
   detectedStack,
@@ -179,5 +180,30 @@ describe("withShowHn", () => {
     expect(withShowHn(0.5, "use", false)).toBe(0.5);
     expect(withShowHn(0.5, "use", true)).toBeCloseTo(0.55);
     expect(withShowHn(0.5, "contribute", true)).toBeCloseTo(0.575);
+  });
+});
+
+describe("historyPriority", () => {
+  const now = new Date("2026-12-03T00:00:00Z");
+  const base = { stars: 20, createdAt: new Date("2024-01-01"), hasDescription: true, topicCount: 3, hasLicense: true, onShowHn: false, now };
+
+  it("puts a young repo gaining stars fast ahead of an old one with more stars", () => {
+    const young = historyPriority({ ...base, stars: 300, createdAt: new Date("2026-11-03") }); // ~300 stars/30d
+    const old = historyPriority({ ...base, stars: 900 });
+    expect(young).toBeGreaterThan(old);
+  });
+
+  it("ranks more stars higher, all else equal", () => {
+    expect(historyPriority({ ...base, stars: 500 })).toBeGreaterThan(historyPriority(base));
+  });
+
+  it("nudges for metadata stay smaller than a real star difference", () => {
+    const bare = historyPriority({ ...base, stars: 1000, hasDescription: false, topicCount: 0, hasLicense: false });
+    expect(bare).toBeGreaterThan(historyPriority({ ...base, stars: 100 }));
+  });
+
+  it("always puts Show HN finds first", () => {
+    const hn = historyPriority({ ...base, stars: 5, hasDescription: false, topicCount: 0, hasLicense: false, onShowHn: true });
+    expect(hn).toBeGreaterThan(historyPriority({ ...base, stars: 50_000, createdAt: new Date("2026-11-20") }));
   });
 });

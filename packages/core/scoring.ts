@@ -117,19 +117,29 @@ export function poolPriority(r: {
 
 /**
  * Order in which newly found repos get the rate-limited commit-history check (SPEC §5).
- * Search metadata only. Young repos get a boost so early projects aren't starved by big ones.
+ * Only ~13k of the night's new finds fit in the budget, and the rest aren't queued anywhere: they
+ * come back only when they're pushed again (discovery follows pushes), so the long tail ages out
+ * by itself. The budget goes to the finds most likely to win a seat in the capped pool: the parts
+ * of poolPriority that search metadata already gives exactly (stars, and star velocity for repos
+ * under 90 days old, which the pool also derives from age), plus small nudges for the metadata
+ * that tends to come with a real README. Push days and README size are only known after the check.
  */
-export const DISCOVERY_PRIOR_WEIGHTS = { stars: 0.45, description: 0.15, topics: 0.1, license: 0.1, young: 0.2 } as const;
+export const HISTORY_METADATA_WEIGHTS = { description: 0.02, topics: 0.01, license: 0.01 } as const;
 
-export function discoveryPrior(r: { stars: number; hasDescription: boolean; topicCount: number; hasLicense: boolean; createdAt: Date; now: Date }): number {
-  const w = DISCOVERY_PRIOR_WEIGHTS;
-  return (
-    w.stars * Math.min(Math.log10(1 + Math.max(r.stars, 0)) / 4, 1) +
-    w.description * (r.hasDescription ? 1 : 0) +
-    w.topics * Math.min(r.topicCount / 3, 1) +
-    w.license * (r.hasLicense ? 1 : 0) +
-    w.young * (isEarlyByAge(r.createdAt, r.now) ? 1 : 0)
-  );
+export function historyPriority(r: {
+  stars: number;
+  createdAt: Date;
+  hasDescription: boolean;
+  topicCount: number;
+  hasLicense: boolean;
+  onShowHn: boolean;
+  now: Date;
+}): number {
+  const velocity = starVelocity30d({ days: [], counts: [], stars: r.stars, createdAt: r.createdAt, now: r.now });
+  const known = poolPriority({ stars: r.stars, pushDays30d: 0, velocity30d: velocity, readmeBytes: 0 });
+  const w = HISTORY_METADATA_WEIGHTS;
+  const meta = w.description * (r.hasDescription ? 1 : 0) + w.topics * Math.min(r.topicCount / 3, 1) + w.license * (r.hasLicense ? 1 : 0);
+  return known + meta + (r.onShowHn ? 1 : 0); // Show HN finds always go first
 }
 
 /**
